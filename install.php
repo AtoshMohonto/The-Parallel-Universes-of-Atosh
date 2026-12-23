@@ -72,66 +72,76 @@ function split_sql_statements(string $sql): array
     return $statements;
 }
 
+require_once __DIR__ . '/includes/migrations.php';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && verify_csrf()) {
+    $installMode = (string)($_POST['install_mode'] ?? 'fresh');
     $createDb = !empty($_POST['create_db']);
     $schemaPath = __DIR__ . '/sql/schema.sql';
 
     try {
-        if (!is_file($schemaPath)) {
-            throw new RuntimeException('sql/schema.sql file not found.');
-        }
+        if ($installMode === 'upgrade_v2') {
+            $pdo = get_db();
+            $logs = run_v2_migration($pdo);
+            ensure_default_users($pdo);
+            $status = 'success';
+        } else {
+            if (!is_file($schemaPath)) {
+                throw new RuntimeException('sql/schema.sql file not found.');
+            }
 
-        // Step 1: Optionally create database (ideal on XAMPP local; on Hostinger DB usually already exists)
-        if ($createDb) {
-            $serverPdo = get_server_pdo();
-            $safeDbName = str_replace('`', '', DB_NAME);
-            $serverPdo->exec(
-                "CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            // Step 1: Optionally create database (ideal on XAMPP local; on Hostinger DB usually already exists)
+            if ($createDb) {
+                $serverPdo = get_server_pdo();
+                $safeDbName = str_replace('`', '', DB_NAME);
+                $serverPdo->exec(
+                    "CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                );
+                $logs[] = "Database `" . DB_NAME . "` verified / created (utf8mb4_unicode_ci).";
+            }
+
+            // Step 2: Connect to target database
+            $pdo = get_db();
+            $logs[] = "Connected to MySQL database `" . DB_NAME . "` successfully.";
+
+            // Step 3: Import schema.sql
+            $sqlContent = (string)file_get_contents($schemaPath);
+            $statements = split_sql_statements($sqlContent);
+            $executed = 0;
+            foreach ($statements as $stmt) {
+                $pdo->exec($stmt);
+                $executed++;
+            }
+            $logs[] = "Executed {$executed} SQL statements from sql/schema.sql (v2 schema + 22 universes).";
+
+            // Step 4: Seed default Admin & Viewer accounts using real PHP password_hash()
+            $userStmt = $pdo->prepare(
+                'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role)'
             );
-            $logs[] = "Database `" . DB_NAME . "` verified / created (utf8mb4_unicode_ci).";
+            $userStmt->execute([
+                'Atosh (Admin)',
+                DEFAULT_ADMIN_EMAIL,
+                password_hash(DEFAULT_ADMIN_PASS, PASSWORD_DEFAULT),
+                'admin',
+            ]);
+            $userStmt->execute([
+                'Guest Explorer',
+                DEFAULT_VIEWER_EMAIL,
+                password_hash(DEFAULT_VIEWER_PASS, PASSWORD_DEFAULT),
+                'viewer',
+            ]);
+            $logs[] = "Seeded default Admin & Viewer accounts with bcrypt password hashes.";
+
+            // Step 5: Recalculate multi-metric progress across active/exploring universes
+            $univIds = $pdo->query("SELECT id FROM universes WHERE status <> 'completed'")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($univIds as $uid) {
+                recalculate_universe_progress($pdo, (int)$uid);
+            }
+            $logs[] = "Synchronized multi-metric progress for " . count($univIds) . " active/exploring universes.";
+
+            $status = 'success';
         }
-
-        // Step 2: Connect to target database
-        $pdo = get_db();
-        $logs[] = "Connected to MySQL database `" . DB_NAME . "` successfully.";
-
-        // Step 3: Import schema.sql
-        $sqlContent = (string)file_get_contents($schemaPath);
-        $statements = split_sql_statements($sqlContent);
-        $executed = 0;
-        foreach ($statements as $stmt) {
-            $pdo->exec($stmt);
-            $executed++;
-        }
-        $logs[] = "Executed {$executed} SQL statements from sql/schema.sql.";
-
-        // Step 4: Seed default Admin & Viewer accounts using real PHP password_hash()
-        $userStmt = $pdo->prepare(
-            'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role)'
-        );
-        $userStmt->execute([
-            'Atosh (Admin)',
-            DEFAULT_ADMIN_EMAIL,
-            password_hash(DEFAULT_ADMIN_PASS, PASSWORD_DEFAULT),
-            'admin',
-        ]);
-        $userStmt->execute([
-            'Guest Explorer',
-            DEFAULT_VIEWER_EMAIL,
-            password_hash(DEFAULT_VIEWER_PASS, PASSWORD_DEFAULT),
-            'viewer',
-        ]);
-        $logs[] = "Seeded default Admin & Viewer accounts with bcrypt password hashes.";
-
-        // Step 5: Recalculate multi-metric progress across all seeded universes
-        $univIds = $pdo->query('SELECT id FROM universes')->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($univIds as $uid) {
-            recalculate_universe_progress($pdo, (int)$uid);
-        }
-        $logs[] = "Synchronized multi-metric progress for " . count($univIds) . " seeded universes.";
-
-        $status = 'success';
     } catch (Throwable $e) {
         $status = 'error';
         $errors[] = $e->getMessage();
@@ -251,13 +261,21 @@ try {
         </label>
 
         <p class="text-xs text-rose-300 bg-rose-500/10 border border-rose-400/25 rounded-xl p-3">
-          Running this installer imports <code>sql/schema.sql</code>, which <strong>drops and recreates</strong> tables with fresh seed data for all 13 Core Universes + 2 Idea Sparks.
+          <strong>Fresh Install</strong> imports <code>sql/schema.sql</code>, which <strong>drops and recreates</strong> tables with fresh seed data for all 22 Core/Chapter/Goal/Media Universes + 2 Idea Sparks (24 total).
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
+          <?php if ($dbExists && $tableCount > 0): ?>
+            <button type="submit"
+                    name="install_mode" value="upgrade_v2"
+                    class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 font-bold text-sm hover:brightness-110 transition">
+              ⚡ Safe Upgrade to v2.3 (Keep Data)
+            </button>
+          <?php endif; ?>
           <button type="submit"
+                  name="install_mode" value="fresh"
                   class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 font-bold text-sm hover:brightness-110 transition">
-            🚀 Install Schema &amp; Seed Universes
+            🚀 Fresh Install Schema &amp; Seed (24)
           </button>
           <a href="<?= e(base_url('index.php')) ?>"
              class="py-3 px-4 rounded-xl bg-slate-800 border border-white/10 text-xs font-semibold hover:bg-slate-700 transition">

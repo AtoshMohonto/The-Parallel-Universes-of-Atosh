@@ -13,6 +13,12 @@ $user = current_user();
 $isAdmin = is_admin();
 $flashes = get_flashes();
 $categoriesList = get_categories_list();
+$siteSettings = (isset($pdo) && $pdo instanceof PDO) ? get_site_settings($pdo) : [
+    'site_name_bn'     => APP_NAME_BN,
+    'site_name_en'     => APP_NAME_EN,
+    'owner_tagline_bn' => 'স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট',
+    'owner_tagline_en' => 'Dreams, Roadmaps & Life Blueprints',
+];
 ?>
 <!DOCTYPE html>
 <html lang="<?= e($lang) ?>" data-theme="dark">
@@ -89,14 +95,14 @@ $categoriesList = get_categories_list();
           </div>
           <div class="leading-tight hidden sm:block">
             <div class="font-display font-bold text-base tracking-tight brand-title"
-                 data-bn="দ্য প্যারালাল ইউনিভার্স অফ অতশ"
-                 data-en="The Parallel Universes of Atosh">
-              <?= e($lang === 'en' ? APP_NAME_EN : APP_NAME_BN) ?>
+                 data-bn="<?= e($siteSettings['site_name_bn'] ?: APP_NAME_BN) ?>"
+                 data-en="<?= e($siteSettings['site_name_en'] ?: APP_NAME_EN) ?>">
+              <?= e($lang === 'en' ? ($siteSettings['site_name_en'] ?: APP_NAME_EN) : ($siteSettings['site_name_bn'] ?: APP_NAME_BN)) ?>
             </div>
             <div class="text-[11px] muted-text"
-                 data-bn="স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট"
-                 data-en="Dreams, Roadmaps &amp; Life Blueprints">
-              <?= $lang === 'en' ? 'Dreams, Roadmaps & Life Blueprints' : 'স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট' ?>
+                 data-bn="<?= e($siteSettings['owner_tagline_bn'] ?: 'স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট') ?>"
+                 data-en="<?= e($siteSettings['owner_tagline_en'] ?: 'Dreams, Roadmaps & Life Blueprints') ?>">
+              <?= e($lang === 'en' ? ($siteSettings['owner_tagline_en'] ?: 'Dreams, Roadmaps & Life Blueprints') : ($siteSettings['owner_tagline_bn'] ?: 'স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট')) ?>
             </div>
           </div>
         </a>
@@ -106,12 +112,13 @@ $categoriesList = get_categories_list();
           <?php
           $navItems = [
               ['route' => 'dashboard',   'icon' => '🪐', 'bn' => 'ড্যাশবোর্ড',     'en' => 'Dashboard'],
+              ['route' => 'journal',     'icon' => '📝', 'bn' => 'জার্নাল',        'en' => 'Journal'],
+              ['route' => 'media',       'icon' => '🎞️', 'bn' => 'প্লেলিস্ট',      'en' => 'Playlist'],
+              ['route' => 'plans',       'icon' => '🗓️', 'bn' => 'প্ল্যানার',      'en' => 'Plans'],
               ['route' => 'roadmap',     'icon' => '🗺️', 'bn' => 'রোডম্যাপ',       'en' => 'Roadmap'],
               ['route' => 'equipment',   'icon' => '🎒', 'bn' => 'ইকুইপমেন্ট',     'en' => 'Equipment'],
-              ['route' => 'savings',     'icon' => '💰', 'bn' => 'বাজেট ও সঞ্চয়',  'en' => 'Savings'],
-              ['route' => 'obstacles',   'icon' => '🛡️', 'bn' => 'প্রতিবন্ধকতা',   'en' => 'Obstacles'],
-              ['route' => 'features',    'icon' => '🧩', 'bn' => 'অ্যাপ ফিচার',    'en' => 'Features'],
-              ['route' => 'inspiration', 'icon' => '💡', 'bn' => 'ইনস্পিরেশন',     'en' => 'Inspiration'],
+              ['route' => 'savings',     'icon' => '💰', 'bn' => 'সঞ্চয়',          'en' => 'Savings'],
+              ['route' => 'obstacles',   'icon' => '🛡️', 'bn' => 'বাধা',           'en' => 'Obstacles'],
           ];
           foreach ($navItems as $item):
               $isActive = ($activeRoute === $item['route']);
@@ -162,9 +169,18 @@ $categoriesList = get_categories_list();
           <!-- Auth Status / Menu -->
           <?php if ($user): ?>
             <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-white/10">
-              <span class="text-xs px-2.5 py-1 rounded-full <?= $isAdmin ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-400/30' : 'bg-slate-500/20 text-slate-300 border border-slate-400/30' ?>">
-                <?= $isAdmin ? '👑' : '👁️' ?> <?= e($user['role'] === 'admin' ? 'Admin' : 'Guest') ?>
-              </span>
+              <?php if ($isAdmin): ?>
+                <a href="<?= e(route_url('admin')) ?>"
+                   class="icon-pill px-2.5 h-9 text-xs font-semibold <?= $activeRoute === 'admin' ? 'bg-indigo-500/30 border-indigo-400/60 text-white' : 'text-indigo-300 border-indigo-400/30' ?>"
+                   title="Admin Control Panel">
+                  <span>👑</span>
+                  <span data-bn="অ্যাডমিন" data-en="Admin"><?= $lang === 'en' ? 'Admin' : 'অ্যাডমিন' ?></span>
+                </a>
+              <?php else: ?>
+                <span class="text-xs px-2.5 py-1 rounded-full bg-slate-500/20 text-slate-300 border border-slate-400/30">
+                  👁️ Guest
+                </span>
+              <?php endif; ?>
               <a href="<?= e(route_url('logout')) ?>" class="icon-pill px-2.5 h-9 text-xs"
                  data-bn="লগআউট" data-en="Logout">
                 <?= $lang === 'en' ? 'Logout' : 'লগআউট' ?>
@@ -205,7 +221,12 @@ $categoriesList = get_categories_list();
         </div>
         <div class="mt-3 flex items-center justify-between text-xs pt-2 border-t border-white/10">
           <?php if ($user): ?>
-            <span class="muted-text"><?= e($user['name']) ?> (<?= e(ucfirst($user['role'])) ?>)</span>
+            <div class="flex items-center gap-2">
+              <span class="muted-text"><?= e($user['name']) ?> (<?= e(ucfirst($user['role'])) ?>)</span>
+              <?php if ($isAdmin): ?>
+                <a href="<?= e(route_url('admin')) ?>" class="text-indigo-300 font-semibold underline" data-bn="👑 অ্যাডমিন" data-en="👑 Admin">👑 Admin</a>
+              <?php endif; ?>
+            </div>
             <a href="<?= e(route_url('logout')) ?>" class="text-rose-400 font-semibold" data-bn="লগআউট" data-en="Logout">Logout</a>
           <?php else: ?>
             <span class="muted-text" data-bn="গেস্ট ভিউ (শুধু দেখার জন্য)" data-en="Guest View (Read-only)">Guest View (Read-only)</span>

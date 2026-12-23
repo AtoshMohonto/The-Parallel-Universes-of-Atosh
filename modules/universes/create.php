@@ -18,10 +18,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $income = max(0, (float)($_POST['livelihood_monthly_income'] ?? 0));
     $runningCost = max(0, (float)($_POST['monthly_running_cost'] ?? 0));
     $risks = trim((string)($_POST['risks_and_challenges'] ?? ''));
-    $isSpark = isset($_POST['is_idea_spark']) && (int)$_POST['is_idea_spark'] === 1 ? 1 : 0;
+    $lifestyleNotes = trim((string)($_POST['lifestyle_notes'] ?? ''));
+    $startDate = trim((string)($_POST['start_date'] ?? '')) ?: null;
+    $endDate = trim((string)($_POST['end_date'] ?? '')) ?: null;
+    $validTypes = array_keys(get_universe_types_list());
+    $universeType = in_array($_POST['universe_type'] ?? '', $validTypes, true) ? $_POST['universe_type'] : 'active_career';
+    $visibility = in_array($_POST['visibility'] ?? '', ['public', 'private'], true) ? $_POST['visibility'] : 'public';
+    $isSpark = ($universeType === 'idea_spark' || (isset($_POST['is_idea_spark']) && (int)$_POST['is_idea_spark'] === 1)) ? 1 : 0;
+    if ($isSpark === 1 && $universeType !== 'idea_spark') {
+        $universeType = 'idea_spark';
+    }
     $allocatedSavings = max(0, (float)($_POST['allocated_savings'] ?? 0));
     $targetBudget = max(0, (float)($_POST['target_budget'] ?? 0));
-    $status = in_array($_POST['status'] ?? '', ['exploring', 'active', 'paused'], true) ? $_POST['status'] : 'exploring';
+    $allowedStatuses = ['exploring', 'active', 'paused', 'completed'];
+    $status = in_array($_POST['status'] ?? '', $allowedStatuses, true) ? $_POST['status'] : 'exploring';
 
     if ($titleBn === '' && $titleEn === '') {
         $error = 'কমপক্ষে বাংলা অথবা ইংরেজি শিরোনাম দিন। / Please provide at least one title.';
@@ -29,18 +39,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($titleBn === '') $titleBn = $titleEn;
         if ($titleEn === '') $titleEn = $titleBn;
 
-        $stmt = $pdo->prepare(
-            'INSERT INTO universes
-            (title_bn, title_en, icon, category, description, plan_b_alternative,
-             livelihood_monthly_income, monthly_running_cost, risks_and_challenges,
-             is_idea_spark, allocated_savings, target_budget, progress_percent, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)'
-        );
-        $stmt->execute([
-            $titleBn, $titleEn, $icon, $category, $description, $planB,
-            $income, $runningCost, $risks,
-            $isSpark, $allocatedSavings, $targetBudget, $status
-        ]);
+        if (has_universe_column($pdo, 'universe_type')) {
+            $stmt = $pdo->prepare(
+                'INSERT INTO universes
+                (title_bn, title_en, icon, category, universe_type, visibility, start_date, end_date,
+                 description, plan_b_alternative, livelihood_monthly_income, monthly_running_cost,
+                 risks_and_challenges, lifestyle_notes, is_idea_spark, allocated_savings, target_budget, progress_percent, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)'
+            );
+            $stmt->execute([
+                $titleBn, $titleEn, $icon, $category, $universeType, $visibility, $startDate, $endDate,
+                $description, $planB, $income, $runningCost,
+                $risks, $lifestyleNotes, $isSpark, $allocatedSavings, $targetBudget, $status
+            ]);
+        } else {
+            $stmt = $pdo->prepare(
+                'INSERT INTO universes
+                (title_bn, title_en, icon, category, description, plan_b_alternative,
+                 livelihood_monthly_income, monthly_running_cost, risks_and_challenges,
+                 is_idea_spark, allocated_savings, target_budget, progress_percent, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)'
+            );
+            $stmt->execute([
+                $titleBn, $titleEn, $icon, $category, $description, $planB,
+                $income, $runningCost, $risks,
+                $isSpark, $allocatedSavings, $targetBudget, $status === 'completed' ? 'paused' : $status
+            ]);
+        }
         $newId = (int)$pdo->lastInsertId();
         set_flash('success', 'নতুন ইউনিভার্স তৈরি হয়েছে! / New universe created!');
         redirect(route_url('universe_view', ['id' => $newId]));
@@ -100,20 +125,45 @@ require APP_ROOT . '/includes/header.php';
           <option value="exploring">Exploring</option>
           <option value="active">Active</option>
           <option value="paused">Paused</option>
+          <option value="completed">Completed</option>
         </select>
       </div>
       <div>
-        <label class="form-label" data-bn="ধরন" data-en="Entry Type">Entry Type</label>
-        <select name="is_idea_spark" class="form-input">
-          <option value="0">🪐 Core Universe</option>
-          <option value="1">✨ Idea Spark</option>
+        <label class="form-label" data-bn="ভিজিবিলিটি" data-en="Visibility">Visibility</label>
+        <select name="visibility" class="form-input">
+          <option value="public">🌐 Public</option>
+          <option value="private">🔒 Private (Admin Only)</option>
         </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div>
+        <label class="form-label" data-bn="ইউনিভার্স ধরন" data-en="Universe Type">Universe Type</label>
+        <select name="universe_type" class="form-input">
+          <?php foreach (get_universe_types_list() as $tk => $tm): ?>
+            <option value="<?= e($tk) ?>"><?= e($tm['icon'] . ' ' . ($lang === 'en' ? $tm['en'] : $tm['bn'])) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" data-bn="শুরুর তারিখ (ঐচ্ছিক)" data-en="Start Date (Optional)">Start Date</label>
+        <input type="date" name="start_date" class="form-input" value="<?= e($_POST['start_date'] ?? '') ?>">
+      </div>
+      <div>
+        <label class="form-label" data-bn="শেষের তারিখ (ঐচ্ছিক)" data-en="End Date (Optional)">End Date</label>
+        <input type="date" name="end_date" class="form-input" value="<?= e($_POST['end_date'] ?? '') ?>">
       </div>
     </div>
 
     <div>
       <label class="form-label" data-bn="সম্ভাব্য ভূমিকা, কার্যক্রম ও বিস্তারিত বিবরণ" data-en="Potential Roles, Activities &amp; Description">Description</label>
-      <textarea name="description" rows="3" class="form-input" placeholder="এই সমান্তরাল পৃথিবীতে আপনি কী কী করবেন?"><?= e($_POST['description'] ?? '') ?></textarea>
+      <textarea name="description" rows="3" class="form-input" placeholder="এই সমান্তরাল পৃথিবীতে আপনি কী কী করবেন বা করেছিলেন?"><?= e($_POST['description'] ?? '') ?></textarea>
+    </div>
+
+    <div>
+      <label class="form-label" data-bn="সে সময়কার লাইফস্টাইল / রুটিন নোটস" data-en="Lifestyle &amp; Routine Notes">Lifestyle &amp; Routine Notes</label>
+      <textarea name="lifestyle_notes" rows="2" class="form-input" placeholder="যেমন: সকাল থেকে রাত কেমন ছিল, কেমন অনুভূতি বা অভ্যাস তৈরি হয়েছিল..."><?= e($_POST['lifestyle_notes'] ?? '') ?></textarea>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

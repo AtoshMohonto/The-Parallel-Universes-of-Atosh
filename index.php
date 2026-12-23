@@ -31,7 +31,11 @@ $routes = [
     'obstacles'       => '/modules/obstacles/index.php',
     'features'        => '/modules/features/index.php',
     'inspiration'     => '/modules/inspiration/index.php',
+    'journal'         => '/modules/journal/index.php',
+    'media'           => '/modules/media/index.php',
+    'plans'           => '/modules/plans/index.php',
     'invoice'         => '/modules/invoice/blueprint.php',
+    'admin'           => '/modules/admin/index.php',
 ];
 
 if (!array_key_exists($route, $routes)) {

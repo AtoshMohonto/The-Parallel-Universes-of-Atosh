@@ -40,10 +40,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$universes = $pdo->query('SELECT id, title_bn, title_en, icon FROM universes ORDER BY is_idea_spark ASC, id ASC')->fetchAll();
+$visWhere = visibility_sql_clause($pdo, '', true);
+$universes = $pdo->query("SELECT id, title_bn, title_en, icon FROM universes{$visWhere} ORDER BY is_idea_spark ASC, id ASC")->fetchAll();
 
 $where = [];
 $params = [];
+if (!is_admin() && has_universe_column($pdo, 'visibility')) {
+    $where[] = "u.visibility = 'public'";
+}
 if ($universeFilter > 0) {
     $where[] = 'r.universe_id = ?';
     $params[] = $universeFilter;

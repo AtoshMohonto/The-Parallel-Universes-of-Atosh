@@ -249,6 +249,143 @@ try {
                 'message'    => 'জমানো টাকার হিসাব আপডেট হয়েছে! 💰',
             ]);
 
+        // -----------------------------------------------------------------
+        // 8. TOGGLE UNIVERSE VISIBILITY (public <-> private)
+        // -----------------------------------------------------------------
+        case 'toggle_universe_visibility':
+            if (!has_universe_column($pdo, 'visibility')) {
+                json_response(['ok' => false, 'error' => 'Please run v2 database upgrade first.'], 400);
+            }
+            $uid = (int)($input['universe_id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT visibility FROM universes WHERE id = ? LIMIT 1');
+            $stmt->execute([$uid]);
+            $curr = $stmt->fetchColumn();
+            if ($curr === false) {
+                json_response(['ok' => false, 'error' => 'Universe not found'], 404);
+            }
+            $next = ($curr === 'private') ? 'public' : 'private';
+            $pdo->prepare('UPDATE universes SET visibility = ? WHERE id = ?')->execute([$next, $uid]);
+
+            json_response([
+                'ok'             => true,
+                'new_visibility' => $next,
+                'badge'          => status_badge_meta($next),
+                'message'        => $next === 'private'
+                    ? 'ইউনিভার্সটি এখন প্রাইভেট (শুধু আপনি দেখবেন) 🔒'
+                    : 'ইউনিভার্সটি এখন পাবলিক 🌐',
+            ]);
+
+        // -----------------------------------------------------------------
+        // 9. UPDATE UNIVERSE STATUS (exploring / active / paused / completed)
+        // -----------------------------------------------------------------
+        case 'update_universe_status':
+            $uid = (int)($input['universe_id'] ?? 0);
+            $status = (string)($input['status'] ?? '');
+            $allowed = ['exploring', 'active', 'paused', 'completed'];
+            if (!in_array($status, $allowed, true)) {
+                json_response(['ok' => false, 'error' => 'Invalid status value'], 422);
+            }
+            $stmt = $pdo->prepare('SELECT id FROM universes WHERE id = ? LIMIT 1');
+            $stmt->execute([$uid]);
+            if (!$stmt->fetchColumn()) {
+                json_response(['ok' => false, 'error' => 'Universe not found'], 404);
+            }
+            $pdo->prepare('UPDATE universes SET status = ? WHERE id = ?')->execute([$status, $uid]);
+
+            json_response([
+                'ok'         => true,
+                'new_status' => $status,
+                'badge'      => status_badge_meta($status),
+                'message'    => 'স্ট্যাটাস আপডেট হয়েছে: ' . ucfirst($status),
+            ]);
+
+        // -----------------------------------------------------------------
+        // 10. CYCLE PLAN STATUS (todo -> in_progress -> done -> todo)
+        // -----------------------------------------------------------------
+        case 'toggle_plan_status':
+            if (!has_db_table($pdo, 'plans')) {
+                json_response(['ok' => false, 'error' => 'Please run v2 database upgrade first.'], 400);
+            }
+            $pid = (int)($input['id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT status FROM plans WHERE id = ? LIMIT 1');
+            $stmt->execute([$pid]);
+            $curr = $stmt->fetchColumn();
+            if ($curr === false) {
+                json_response(['ok' => false, 'error' => 'Plan not found'], 404);
+            }
+            $next = match ($curr) {
+                'todo'        => 'in_progress',
+                'in_progress' => 'done',
+                default       => 'todo',
+            };
+            $pdo->prepare('UPDATE plans SET status = ? WHERE id = ?')->execute([$next, $pid]);
+            json_response([
+                'ok'         => true,
+                'new_status' => $next,
+                'badge'      => status_badge_meta($next),
+                'message'    => 'Plan → ' . ucfirst(str_replace('_', ' ', $next)),
+            ]);
+
+        // -----------------------------------------------------------------
+        // 11. CYCLE POST YOUTUBE VIDEO STATUS
+        // -----------------------------------------------------------------
+        case 'cycle_post_video_status':
+            require_once APP_ROOT . '/includes/media_helper.php';
+            if (!has_db_table($pdo, 'universe_posts')) {
+                json_response(['ok' => false, 'error' => 'Please run v2 database upgrade first.'], 400);
+            }
+            $pid = (int)($input['id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT video_status FROM universe_posts WHERE id = ? LIMIT 1');
+            $stmt->execute([$pid]);
+            $curr = $stmt->fetchColumn();
+            if ($curr === false) {
+                json_response(['ok' => false, 'error' => 'Post not found'], 404);
+            }
+            $cycle = ['none', 'idea', 'scripting', 'filming', 'editing', 'published'];
+            $pos = array_search((string)$curr, $cycle, true);
+            $next = $cycle[($pos === false ? 0 : ($pos + 1) % count($cycle))];
+            $pdo->prepare('UPDATE universe_posts SET video_status = ? WHERE id = ?')->execute([$next, $pid]);
+            json_response([
+                'ok'           => true,
+                'video_status' => $next,
+                'badge'        => video_status_meta($next),
+                'message'      => 'Video Status → ' . ucfirst($next),
+            ]);
+
+        // -----------------------------------------------------------------
+        // 12. REORDER MEDIA PLAYLIST ITEM (up / down)
+        // -----------------------------------------------------------------
+        case 'reorder_media_item':
+            if (!has_db_table($pdo, 'universe_media')) {
+                json_response(['ok' => false, 'error' => 'Please run v2 database upgrade first.'], 400);
+            }
+            $mid = (int)($input['id'] ?? 0);
+            $direction = ($input['direction'] ?? 'up') === 'down' ? 'down' : 'up';
+            $stmt = $pdo->prepare('SELECT id, universe_id, sort_order FROM universe_media WHERE id = ? LIMIT 1');
+            $stmt->execute([$mid]);
+            $curr = $stmt->fetch();
+            if (!$curr) {
+                json_response(['ok' => false, 'error' => 'Media item not found'], 404);
+            }
+            $uid = (int)$curr['universe_id'];
+            $listStmt = $pdo->prepare('SELECT id FROM universe_media WHERE universe_id = ? ORDER BY sort_order ASC, id DESC');
+            $listStmt->execute([$uid]);
+            $ids = array_map('intval', $listStmt->fetchAll(PDO::FETCH_COLUMN));
+            $idx = array_search($mid, $ids, true);
+            if ($idx !== false) {
+                $swapIdx = $direction === 'up' ? $idx - 1 : $idx + 1;
+                if ($swapIdx >= 0 && $swapIdx < count($ids)) {
+                    $tmp = $ids[$idx];
+                    $ids[$idx] = $ids[$swapIdx];
+                    $ids[$swapIdx] = $tmp;
+                    $upd = $pdo->prepare('UPDATE universe_media SET sort_order = ? WHERE id = ?');
+                    foreach ($ids as $pos => $itemId) {
+                        $upd->execute([$pos + 1, $itemId]);
+                    }
+                }
+            }
+            json_response(['ok' => true, 'message' => 'প্লেলিস্ট অর্ডার আপডেট হয়েছে']);
+
         default:
             json_response(['ok' => false, 'error' => 'Unknown API action'], 400);
     }

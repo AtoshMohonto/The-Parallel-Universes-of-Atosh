@@ -205,35 +205,50 @@ require APP_ROOT . '/includes/header.php';
         <option value="active" data-bn="সক্রিয় (Active)" data-en="Active">Active</option>
         <option value="exploring" data-bn="অন্বেষণাধীন (Exploring)" data-en="Exploring">Exploring</option>
         <option value="paused" data-bn="স্থগিত (Paused)" data-en="Paused">Paused</option>
+        <option value="completed" data-bn="সম্পন্ন (Completed)" data-en="Completed">Completed</option>
       </select>
     </div>
   </div>
 </section>
 
-<!-- Results Counter -->
-<div class="flex items-center justify-between text-xs muted-text mb-3 px-1">
-  <span>
-    <span data-bn="প্রদর্শিত:" data-en="Showing:"><?= $lang === 'en' ? 'Showing:' : 'প্রদর্শিত:' ?></span>
-    <strong id="visible-count" class="text-indigo-400"><?= $totalCount ?></strong>
-    <span data-bn="টি ইউনিভার্স" data-en="universes"><?= $lang === 'en' ? 'universes' : 'টি ইউনিভার্স' ?></span>
-  </span>
-  <?php if ($totalOpenObstacles > 0): ?>
-    <a href="<?= e(route_url('obstacles', ['status' => 'open'])) ?>" class="hover:text-rose-400 transition-colors">
-      🛡️ <?= $totalOpenObstacles ?> <span data-bn="টি খোলা প্রতিবন্ধকতা রয়েছে" data-en="open obstacles"><?= $lang === 'en' ? 'open obstacles' : 'টি খোলা প্রতিবন্ধকতা রয়েছে' ?></span> →
+<!-- Results Counter & View Modes -->
+<div class="flex flex-wrap items-center justify-between gap-3 text-xs muted-text mb-4 px-1">
+  <div class="flex flex-wrap items-center gap-3">
+    <span>
+      <span data-bn="প্রদর্শিত:" data-en="Showing:"><?= $lang === 'en' ? 'Showing:' : 'প্রদর্শিত:' ?></span>
+      <strong id="visible-count" class="text-indigo-400"><?= $totalCount ?></strong>
+      <span data-bn="টি ইউনিভার্স" data-en="universes"><?= $lang === 'en' ? 'universes' : 'টি ইউনিভার্স' ?></span>
+    </span>
+    <?php if ($totalOpenObstacles > 0): ?>
+      <a href="<?= e(route_url('obstacles', ['status' => 'open'])) ?>" class="hover:text-rose-400 transition-colors">
+        🛡️ <?= $totalOpenObstacles ?> <span data-bn="টি খোলা বাধা" data-en="open obstacles"><?= $lang === 'en' ? 'open obstacles' : 'টি খোলা বাধা' ?></span> →
+      </a>
+    <?php endif; ?>
+    <a href="<?= e(route_url('journal', ['quick_decision' => 1])) ?>#post-form" class="text-amber-300 hover:text-amber-200 font-semibold transition">
+      ⚡ <span data-bn="সিদ্ধান্ত লগ করুন" data-en="Log Decision"><?= $lang === 'en' ? 'Log Decision' : 'সিদ্ধান্ত লগ করুন' ?></span>
     </a>
-  <?php endif; ?>
+  </div>
+
+  <!-- 4 View Modes Switcher -->
+  <div class="inline-flex rounded-xl glass-subtle p-1 text-[11px] gap-0.5" role="group" aria-label="View mode">
+    <button type="button" onclick="setDashboardView('grid')" data-dv-btn="grid" class="px-2.5 py-1 rounded-lg font-semibold transition">▦ Grid</button>
+    <button type="button" onclick="setDashboardView('list')" data-dv-btn="list" class="px-2.5 py-1 rounded-lg font-semibold transition">☰ List</button>
+    <button type="button" onclick="setDashboardView('playlist')" data-dv-btn="playlist" class="px-2.5 py-1 rounded-lg font-semibold transition">🎞️ Album</button>
+    <button type="button" onclick="setDashboardView('timeline')" data-dv-btn="timeline" class="px-2.5 py-1 rounded-lg font-semibold transition">🕰️ Timeline</button>
+  </div>
 </div>
 
-<!-- Universe Cards Grid -->
+<!-- Universe Cards Grid / List / Album / Timeline -->
 <section id="universe-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
   <?php foreach ($universes as $u):
       $isSpark = ((int)$u['is_idea_spark'] === 1);
-      $searchHay = $u['title_bn'] . ' ' . $u['title_en'] . ' ' . $u['category'] . ' ' . ($u['description'] ?? '') . ' ' . ($u['plan_b_alternative'] ?? '');
+      $searchHay = $u['title_bn'] . ' ' . $u['title_en'] . ' ' . $u['category'] . ' ' . ($u['universe_type'] ?? '') . ' ' . ($u['description'] ?? '') . ' ' . ($u['plan_b_alternative'] ?? '');
       $progress = (int)$u['progress_percent'];
   ?>
     <article class="glass-card glass-card-interactive rounded-2xl p-5 flex flex-col justify-between <?= $isSpark ? 'spark-card' : '' ?>"
              data-universe-card
              data-spark="<?= $isSpark ? '1' : '0' ?>"
+             data-type="<?= e($u['universe_type'] ?? 'active_career') ?>"
              data-category="<?= e($u['category']) ?>"
              data-status="<?= e($u['status']) ?>"
              data-search="<?= e($searchHay) ?>">
@@ -254,10 +269,19 @@ require APP_ROOT . '/includes/header.php';
               </a>
               <div class="flex flex-wrap items-center gap-1.5 mt-1">
                 <span class="text-[11px] muted-text"><?= e($u['category']) ?></span>
-                <?php if ($isSpark): ?>
+                <?php if (!empty($u['universe_type'])): ?>
+                  <?= render_type_badge((string)$u['universe_type']) ?>
+                <?php elseif ($isSpark): ?>
                   <span class="glass-badge badge-amber" data-bn="✨ আইডিয়া স্পার্ক" data-en="✨ Spark">✨ Spark</span>
                 <?php endif; ?>
+                <?php if (($u['visibility'] ?? 'public') === 'private'): ?>
+                  <?= render_visibility_badge('private') ?>
+                <?php endif; ?>
               </div>
+              <?php $periodLabel = format_period_range($u['start_date'] ?? null, $u['end_date'] ?? null); ?>
+              <?php if ($periodLabel !== ''): ?>
+                <div class="text-[11px] text-cyan-400/90 mt-1">🗓️ <?= e($periodLabel) ?></div>
+              <?php endif; ?>
             </div>
           </div>
           <?= render_badge($u['status']) ?>
@@ -299,6 +323,16 @@ require APP_ROOT . '/includes/header.php';
               ⚠️ <?= (int)$u['obstacles_open'] ?>
             </span>
           <?php endif; ?>
+          <?php if ((int)($u['posts_total'] ?? 0) > 0): ?>
+            <a href="<?= e(route_url('journal', ['universe_id' => $u['id']])) ?>" class="glass-subtle rounded-lg px-2 py-1 hover:text-cyan-400" title="Blog / History / Decisions">
+              📝 <?= (int)$u['posts_total'] ?>
+            </a>
+          <?php endif; ?>
+          <?php if ((int)($u['media_total'] ?? 0) > 0): ?>
+            <a href="<?= e(route_url('media', ['universe_id' => $u['id']])) ?>" class="glass-subtle rounded-lg px-2 py-1 hover:text-rose-400" title="Media Playlist / Album">
+              🎞️ <?= (int)$u['media_total'] ?>
+            </a>
+          <?php endif; ?>
           <?php if ((int)$u['inspirations_total'] > 0): ?>
             <span class="glass-subtle rounded-lg px-2 py-1" title="Inspirations">
               💡 <?= (int)$u['inspirations_total'] ?>
@@ -331,6 +365,16 @@ require APP_ROOT . '/includes/header.php';
               <?= $lang === 'en' ? 'Open Workspace →' : 'ওয়ার্কস্পেস খুলুন →' ?>
             </span>
           </a>
+          <a href="<?= e(route_url('media', ['universe_id' => $u['id']])) ?>"
+             class="icon-pill w-9 h-9 text-sm"
+             title="Open Playlist / Media Album">
+            🎞️
+          </a>
+          <a href="<?= e(route_url('journal', ['universe_id' => $u['id']])) ?>"
+             class="icon-pill w-9 h-9 text-sm"
+             title="Open Blog / History / Decisions">
+            📝
+          </a>
           <a href="<?= e(route_url('invoice', ['universe_id' => $u['id']])) ?>"
              class="icon-pill w-9 h-9 text-sm"
              title="Generate Master Blueprint / Printable Invoice">
@@ -356,5 +400,37 @@ require APP_ROOT . '/includes/header.php';
     Reset Filters
   </button>
 </div>
+
+<script>
+  (function () {
+    const grid = document.getElementById('universe-grid');
+    window.setDashboardView = function (mode) {
+      const m = ['grid', 'list', 'playlist', 'timeline'].includes(mode) ? mode : 'grid';
+      try { localStorage.setItem('atosh_dash_view', m); } catch (e) {}
+      if (grid) {
+        if (m === 'list') {
+          grid.className = 'flex flex-col gap-3';
+        } else if (m === 'playlist') {
+          grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4';
+        } else if (m === 'timeline') {
+          grid.className = 'relative pl-6 sm:pl-8 border-l-2 border-cyan-500/40 space-y-4';
+        } else {
+          grid.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5';
+        }
+      }
+      document.querySelectorAll('[data-dv-btn]').forEach((btn) => {
+        const active = btn.dataset.dvBtn === m;
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-lg font-semibold bg-indigo-500 text-white transition'
+          : 'px-2.5 py-1 rounded-lg font-semibold muted-text hover:text-white transition';
+      });
+    };
+    try {
+      window.setDashboardView(localStorage.getItem('atosh_dash_view') || 'grid');
+    } catch (e) {
+      window.setDashboardView('grid');
+    }
+  })();
+</script>
 
 <?php require APP_ROOT . '/includes/footer.php'; ?>

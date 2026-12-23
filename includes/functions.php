@@ -343,10 +343,114 @@ function get_universe_financials(PDO $pdo, int $universeId, array $universeRow):
 }
 
 /**
+ * Cached check for table existence (keeps app resilient before v2 migration runs).
+ */
+function has_db_table(PDO $pdo, string $table): bool
+{
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $t) {
+                $cache[(string)$t] = true;
+            }
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+    return isset($cache[$table]);
+}
+
+/**
+ * Cached check for columns on `universes` table (keeps app resilient before v2 migration runs).
+ */
+function has_universe_column(PDO $pdo, string $column): bool
+{
+    static $cols = null;
+    if ($cols === null) {
+        $cols = [];
+        try {
+            foreach ($pdo->query('SHOW COLUMNS FROM `universes`')->fetchAll(PDO::FETCH_COLUMN) as $c) {
+                $cols[(string)$c] = true;
+            }
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+    return isset($cols[$column]);
+}
+
+/**
+ * Fetch global site settings with safe fallbacks.
+ */
+function get_site_settings(PDO $pdo): array
+{
+    static $settings = null;
+    if ($settings !== null) {
+        return $settings;
+    }
+    $settings = [
+        'schema_version'      => '1.x',
+        'site_name_bn'        => APP_NAME_BN,
+        'site_name_en'        => APP_NAME_EN,
+        'owner_tagline_bn'    => 'স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট',
+        'owner_tagline_en'    => 'Dreams, Roadmaps & Life Blueprints',
+        'fb_group_url'        => FB_GROUP_URL,
+        'youtube_channel_url' => 'https://www.youtube.com/',
+        'default_visibility'  => 'public',
+    ];
+    if (has_db_table($pdo, 'site_settings')) {
+        try {
+            $rows = $pdo->query('SELECT setting_key, setting_value FROM site_settings')->fetchAll();
+            foreach ($rows as $r) {
+                $settings[(string)$r['setting_key']] = (string)($r['setting_value'] ?? '');
+            }
+        } catch (Throwable $e) {
+            // Keep defaults
+        }
+    }
+    return $settings;
+}
+
+/**
+ * SQL condition fragment hiding private universes from non-admin viewers.
+ */
+function visibility_sql_clause(PDO $pdo, string $alias = 'u', bool $wherePrefix = false): string
+{
+    if (is_admin() || !has_universe_column($pdo, 'visibility')) {
+        return '';
+    }
+    $col = $alias !== '' ? "{$alias}.visibility" : 'visibility';
+    return ($wherePrefix ? ' WHERE ' : ' AND ') . "{$col} = 'public'";
+}
+
+/**
+ * Check whether the current user is allowed to view a given universe row.
+ */
+function can_view_universe(array $universe): bool
+{
+    if (is_admin()) {
+        return true;
+    }
+    return ($universe['visibility'] ?? 'public') !== 'private';
+}
+
+/**
  * Get all universes enriched with counts & live financial stats.
  */
-function fetch_all_universes_with_stats(PDO $pdo): array
+function fetch_all_universes_with_stats(PDO $pdo, ?bool $includePrivate = null): array
 {
+    $showPrivate = $includePrivate ?? is_admin();
+    $where = '';
+    if (!$showPrivate && has_universe_column($pdo, 'visibility')) {
+        $where = "WHERE u.visibility = 'public'";
+    }
+
+    $hasPosts = has_db_table($pdo, 'universe_posts');
+    $hasMedia = has_db_table($pdo, 'universe_media');
+    $postsSub = $hasPosts ? '(SELECT COUNT(*) FROM universe_posts p WHERE p.universe_id = u.id) AS posts_total,' : '0 AS posts_total,';
+    $mediaSub = $hasMedia ? '(SELECT COUNT(*) FROM universe_media m WHERE m.universe_id = u.id) AS media_total,' : '0 AS media_total,';
+
     $sql = "
         SELECT u.*,
             (SELECT COUNT(*) FROM roadmap_steps r WHERE r.universe_id = u.id) AS roadmap_total,
@@ -360,8 +464,11 @@ function fetch_all_universes_with_stats(PDO $pdo): array
             (SELECT COUNT(*) FROM equipment_items e WHERE e.universe_id = u.id AND e.status = 'purchased') AS equipment_purchased,
             (SELECT COALESCE(SUM(e.estimated_cost), 0) FROM equipment_items e WHERE e.universe_id = u.id) AS equipment_est_total,
             (SELECT COALESCE(SUM(e.actual_cost), 0) FROM equipment_items e WHERE e.universe_id = u.id) AS equipment_actual_total,
+            {$postsSub}
+            {$mediaSub}
             (SELECT COUNT(*) FROM inspirations i WHERE i.universe_id = u.id) AS inspirations_total
         FROM universes u
+        {$where}
         ORDER BY u.is_idea_spark ASC, u.status = 'active' DESC, u.id ASC
     ";
     $rows = $pdo->query($sql)->fetchAll();
@@ -374,6 +481,12 @@ function fetch_all_universes_with_stats(PDO $pdo): array
         $r['savings_percent'] = $r['total_budget'] > 0
             ? min(100, (int)round(((float)$r['allocated_savings'] / $r['total_budget']) * 100))
             : ((float)$r['allocated_savings'] > 0 ? 100 : 0);
+        if (!isset($r['universe_type']) || $r['universe_type'] === '') {
+            $r['universe_type'] = ((int)($r['is_idea_spark'] ?? 0) === 1) ? 'idea_spark' : 'active_career';
+        }
+        if (!isset($r['visibility']) || $r['visibility'] === '') {
+            $r['visibility'] = 'public';
+        }
     }
     unset($r);
 
@@ -383,19 +496,83 @@ function fetch_all_universes_with_stats(PDO $pdo): array
 function get_categories_list(): array
 {
     return [
-        'Health'         => ['bn' => 'স্বাস্থ্য ও চিকিৎসা', 'en' => 'Health'],
-        'Finance'        => ['bn' => 'অর্থনীতি ও ব্যাংকিং', 'en' => 'Finance'],
-        'Arts & Culture' => ['bn' => 'সংগীত ও শিল্পকলা', 'en' => 'Arts & Culture'],
-        'Environment'    => ['bn' => 'কৃষি ও পরিবেশ', 'en' => 'Environment'],
-        'Education'      => ['bn' => 'শিক্ষা ও আধ্যাত্মিকতা', 'en' => 'Education'],
-        'Technology'     => ['bn' => 'কোডিং ও প্রযুক্তি', 'en' => 'Technology'],
-        'Travel'         => ['bn' => 'ভ্রমণ ও অনুসন্ধান', 'en' => 'Travel'],
-        'Adventure'      => ['bn' => 'বাইক ও অ্যাডভেঞ্চার', 'en' => 'Adventure'],
-        'Media & Gaming' => ['bn' => 'কনটেন্ট ও গেমিং', 'en' => 'Media & Gaming'],
-        'Business'       => ['bn' => 'খাদ্য ও ব্যবসা', 'en' => 'Business'],
-        'Agriculture'    => ['bn' => 'আধুনিক কৃষি', 'en' => 'Agriculture'],
-        'General'        => ['bn' => 'সাধারণ / স্বপ্ন', 'en' => 'General'],
+        'Cybersecurity'   => ['bn' => 'সাইবার সিকিউরিটি', 'en' => 'Cybersecurity'],
+        'Career & Job'    => ['bn' => 'ক্যারিয়ার ও চাকরি', 'en' => 'Career & Job'],
+        'Science & Space' => ['bn' => 'বিজ্ঞান ও মহাকাশ', 'en' => 'Science & Space'],
+        'Health'          => ['bn' => 'স্বাস্থ্য ও চিকিৎসা', 'en' => 'Health'],
+        'Finance'         => ['bn' => 'অর্থনীতি ও ব্যাংকিং', 'en' => 'Finance'],
+        'Arts & Culture'  => ['bn' => 'সংগীত ও শিল্পকলা', 'en' => 'Arts & Culture'],
+        'Environment'     => ['bn' => 'কৃষি ও পরিবেশ', 'en' => 'Environment'],
+        'Education'       => ['bn' => 'শিক্ষা ও আধ্যাত্মিকতা', 'en' => 'Education'],
+        'Technology'      => ['bn' => 'কোডিং ও প্রযুক্তি', 'en' => 'Technology'],
+        'Travel'          => ['bn' => 'ভ্রমণ ও অনুসন্ধান', 'en' => 'Travel'],
+        'Adventure'       => ['bn' => 'বাইক ও অ্যাডভেঞ্চার', 'en' => 'Adventure'],
+        'Media & Gaming'  => ['bn' => 'ইউটিউব, মিডিয়া ও গেমিং', 'en' => 'Media & Gaming'],
+        'Business'        => ['bn' => 'খাদ্য ও ব্যবসা', 'en' => 'Business'],
+        'Agriculture'     => ['bn' => 'আধুনিক ও সিজনাল কৃষি', 'en' => 'Agriculture'],
+        'General'         => ['bn' => 'সাধারণ / স্বপ্ন', 'en' => 'General'],
     ];
+}
+
+function get_universe_types_list(): array
+{
+    return [
+        'active_career' => ['icon' => '🚀', 'class' => 'badge-indigo',  'bn' => 'চলমান ক্যারিয়ার',     'en' => 'Active Career'],
+        'past_chapter'  => ['icon' => '🕰️', 'class' => 'badge-purple',  'bn' => 'অতীতের অধ্যায়',      'en' => 'Past Chapter'],
+        'seasonal'      => ['icon' => '🌦️', 'class' => 'badge-emerald', 'bn' => 'সিজনাল কাজ',         'en' => 'Seasonal Venture'],
+        'goal_project'  => ['icon' => '🎯', 'class' => 'badge-cyan',    'bn' => 'লক্ষ্য ও স্বপ্ন মিশন', 'en' => 'Goal Project'],
+        'media_channel' => ['icon' => '📺', 'class' => 'badge-rose',    'bn' => 'ইউটিউব ও মিডিয়া',    'en' => 'Media Channel'],
+        'idea_spark'    => ['icon' => '✨', 'class' => 'badge-amber',   'bn' => 'আইডিয়া স্পার্ক',     'en' => 'Idea Spark'],
+    ];
+}
+
+function universe_type_meta(string $type): array
+{
+    $list = get_universe_types_list();
+    return $list[$type] ?? $list['active_career'];
+}
+
+function render_type_badge(string $type): string
+{
+    $m = universe_type_meta($type);
+    return sprintf(
+        '<span class="glass-badge %s" data-bn="%s" data-en="%s">%s</span>',
+        e($m['class']),
+        e($m['icon'] . ' ' . $m['bn']),
+        e($m['icon'] . ' ' . $m['en']),
+        e($m['icon'] . ' ' . (current_lang() === 'en' ? $m['en'] : $m['bn']))
+    );
+}
+
+function render_visibility_badge(string $visibility): string
+{
+    $isPrivate = ($visibility === 'private');
+    $cls = $isPrivate ? 'badge-rose' : 'badge-emerald';
+    $bn = $isPrivate ? '🔒 প্রাইভেট' : '🌐 পাবলিক';
+    $en = $isPrivate ? '🔒 Private' : '🌐 Public';
+    return sprintf(
+        '<span class="glass-badge %s" data-bn="%s" data-en="%s">%s</span>',
+        e($cls),
+        e($bn),
+        e($en),
+        e(current_lang() === 'en' ? $en : $bn)
+    );
+}
+
+function format_period_range(?string $startDate, ?string $endDate): string
+{
+    $s = !empty($startDate) ? date('M Y', strtotime($startDate)) : '';
+    $e = !empty($endDate) ? date('M Y', strtotime($endDate)) : '';
+    if ($s !== '' && $e !== '') {
+        return "{$s} — {$e}";
+    }
+    if ($s !== '') {
+        return "{$s} — Present";
+    }
+    if ($e !== '') {
+        return "Until {$e}";
+    }
+    return '';
 }
 
 function status_badge_meta(string $status): array
@@ -404,6 +581,8 @@ function status_badge_meta(string $status): array
         'active'      => ['class' => 'badge-emerald', 'bn' => 'সক্রিয়', 'en' => 'Active'],
         'exploring'   => ['class' => 'badge-cyan',    'bn' => 'অন্বেষণাধীন', 'en' => 'Exploring'],
         'paused'      => ['class' => 'badge-amber',   'bn' => 'স্থগিত', 'en' => 'Paused'],
+        'public'      => ['class' => 'badge-emerald', 'bn' => '🌐 পাবলিক', 'en' => '🌐 Public'],
+        'private'     => ['class' => 'badge-rose',    'bn' => '🔒 প্রাইভেট', 'en' => '🔒 Private'],
         'done', 'completed', 'purchased', 'resolved'
                       => ['class' => 'badge-emerald', 'bn' => match ($status) {
                           'purchased' => 'কেনা হয়েছে',

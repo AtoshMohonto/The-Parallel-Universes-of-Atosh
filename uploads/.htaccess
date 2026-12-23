@@ -1,0 +1,39 @@
+# Security hardening for user uploads (The Parallel Universes of Atosh)
+# Blocks PHP/script/HTML/SVG execution inside uploads directory.
+
+Options -Indexes -ExecCGI
+
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'none'; script-src 'none';"
+</IfModule>
+
+# Block executable scripts, config files, and active markup (XSS protection)
+<FilesMatch "\.(?i:php|php3|php4|php5|php7|php8|phtml|phar|pht|cgi|pl|py|rb|sh|bat|exe|htaccess|htpasswd|ini|sql|env|html|htm|xhtml|svg|xml|js|mjs)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Explicitly allow only safe static image & video types
+<IfModule mod_mime.c>
+    RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .cgi .pl .py .sh
+    AddType image/jpeg .jpg .jpeg
+    AddType image/png .png
+    AddType image/webp .webp
+    AddType image/gif .gif
+    AddType video/mp4 .mp4
+    AddType video/webm .webm
+    AddType video/quicktime .mov
+</IfModule>

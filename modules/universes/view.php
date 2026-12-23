@@ -139,6 +139,10 @@ if (!$universe) {
     set_flash('error', 'ইউনিভার্সটি খুঁজে পাওয়া যায়নি। / Universe not found.');
     redirect(route_url('dashboard'));
 }
+if (!can_view_universe($universe)) {
+    set_flash('warning', 'এই ইউনিভার্সটি প্রাইভেট। দেখতে অ্যাডমিন হিসেবে লগইন করুন। / This universe is private.');
+    redirect(route_url('login'));
+}
 
 // Fetch all child records
 $rmStmt = $pdo->prepare('SELECT * FROM roadmap_steps WHERE universe_id = ? ORDER BY step_order ASC, id ASC');
@@ -209,8 +213,23 @@ require APP_ROOT . '/includes/header.php';
         <div class="flex flex-wrap items-center gap-2 mb-1.5">
           <?= render_badge($universe['status']) ?>
           <span class="glass-badge badge-purple"><?= e($universe['category']) ?></span>
-          <?php if ((int)$universe['is_idea_spark'] === 1): ?>
+          <?php if (!empty($universe['universe_type'])): ?>
+            <?= render_type_badge((string)$universe['universe_type']) ?>
+          <?php elseif ((int)$universe['is_idea_spark'] === 1): ?>
             <span class="glass-badge badge-amber" data-bn="✨ হঠাৎ আসা আইডিয়া" data-en="✨ Idea Spark">✨ Idea Spark</span>
+          <?php endif; ?>
+          <?php $currVis = $universe['visibility'] ?? 'public'; ?>
+          <?php if ($isAdmin && has_universe_column($pdo, 'visibility')): ?>
+            <button type="button"
+                    onclick="toggleUniverseVisibility(this, <?= $id ?>)"
+                    class="glass-badge <?= $currVis === 'private' ? 'badge-rose' : 'badge-emerald' ?> cursor-pointer hover:brightness-110 transition"
+                    title="Click to toggle Public / Private"
+                    data-bn="<?= $currVis === 'private' ? '🔒 প্রাইভেট' : '🌐 পাবলিক' ?>"
+                    data-en="<?= $currVis === 'private' ? '🔒 Private' : '🌐 Public' ?>">
+              <?= $currVis === 'private' ? ($lang === 'en' ? '🔒 Private' : '🔒 প্রাইভেট') : ($lang === 'en' ? '🌐 Public' : '🌐 পাবলিক') ?>
+            </button>
+          <?php else: ?>
+            <?= render_visibility_badge($currVis) ?>
           <?php endif; ?>
         </div>
         <h1 class="text-2xl sm:text-3xl font-display font-bold leading-tight"
@@ -220,10 +239,24 @@ require APP_ROOT . '/includes/header.php';
         </h1>
         <p class="text-xs muted-text mt-1">
           <?= e($universe['title_en']) ?> · <?= e($universe['title_bn']) ?>
+          <?php $periodLabel = format_period_range($universe['start_date'] ?? null, $universe['end_date'] ?? null); ?>
+          <?php if ($periodLabel !== ''): ?>
+            <span class="text-cyan-400 font-semibold ml-2">· 🗓️ <?= e($periodLabel) ?></span>
+          <?php endif; ?>
         </p>
         <p class="text-sm secondary-text mt-3 leading-relaxed max-w-3xl">
           <?= nl2br(e($universe['description'] ?: 'এখনো কোনো বিবরণ যোগ করা হয়নি।')) ?>
         </p>
+        <?php if (!empty($universe['lifestyle_notes'])): ?>
+          <div class="mt-3 glass-subtle rounded-xl p-3 border border-indigo-400/20 max-w-3xl">
+            <div class="text-[11px] font-bold text-indigo-300 mb-1"
+                 data-bn="🌿 সে সময়কার লাইফস্টাইল ও রুটিন"
+                 data-en="🌿 Lifestyle &amp; Routine Notes">
+              <?= $lang === 'en' ? '🌿 Lifestyle & Routine Notes' : '🌿 সে সময়কার লাইফস্টাইল ও রুটিন' ?>
+            </div>
+            <p class="text-xs sm:text-sm secondary-text leading-relaxed"><?= nl2br(e($universe['lifestyle_notes'])) ?></p>
+          </div>
+        <?php endif; ?>
       </div>
     </div>
 
@@ -263,6 +296,18 @@ require APP_ROOT . '/includes/header.php';
     <a href="#obstacles-section" class="nav-pill">🛡️ <span data-bn="প্রতিবন্ধকতা" data-en="Obstacles">Obstacles</span> (<?= count($obstacles) ?>)</a>
     <a href="#features-section" class="nav-pill">🧩 <span data-bn="অ্যাপ ফিচার" data-en="App Features">App Features</span> (<?= count($features) ?>)</a>
     <a href="#inspirations-section" class="nav-pill">💡 <span data-bn="ইনস্পিরেশন" data-en="Inspirations">Inspirations</span> (<?= count($inspirations) ?>)</a>
+    <a href="<?= e(route_url('journal', ['universe_id' => $id])) ?>" class="nav-pill border border-indigo-400/30">📝 <span data-bn="ব্লগ ও হিস্ট্রি" data-en="Blog &amp; History">Blog &amp; History</span></a>
+    <a href="<?= e(route_url('media', ['universe_id' => $id])) ?>" class="nav-pill border border-rose-400/30">🎞️ <span data-bn="প্লেলিস্ট / অ্যালবাম" data-en="Playlist / Album">Playlist / Album</span></a>
+    <a href="<?= e(route_url('plans', ['universe_id' => $id])) ?>" class="nav-pill border border-emerald-400/30">🗓️ <span data-bn="প্ল্যানসমূহ" data-en="Plans">Plans</span></a>
+    <?php if ($isAdmin): ?>
+      <a href="<?= e(route_url('journal', ['universe_id' => $id, 'quick_decision' => 1])) ?>#post-form" class="nav-pill border border-amber-400/40 text-amber-300">⚡ <span data-bn="সিদ্ধান্ত লগ" data-en="Log Decision">Log Decision</span></a>
+    <?php endif; ?>
+    <?php if (($universe['visibility'] ?? 'public') === 'public'):
+        $uScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $uAbsUrl = $uScheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . route_url('universe_view', ['id' => $id]);
+    ?>
+      <button type="button" onclick="copyShareLink('<?= e($uAbsUrl) ?>')" class="nav-pill">🔗 <span data-bn="শেয়ার" data-en="Share">Share</span></button>
+    <?php endif; ?>
   </div>
 </section>
 

@@ -5,9 +5,10 @@
 $pdo = get_db();
 $lang = current_lang();
 
+$visWhere = visibility_sql_clause($pdo, '', true);
 $universeId = (int)($_GET['universe_id'] ?? $_GET['id'] ?? 0);
 if ($universeId <= 0) {
-    $first = $pdo->query('SELECT id FROM universes ORDER BY id ASC LIMIT 1')->fetchColumn();
+    $first = $pdo->query("SELECT id FROM universes{$visWhere} ORDER BY id ASC LIMIT 1")->fetchColumn();
     $universeId = (int)$first;
 }
 
@@ -18,8 +19,12 @@ if (!$u) {
     set_flash('error', 'ইউনিভার্স পাওয়া যায়নি।');
     redirect(route_url('dashboard'));
 }
+if (!can_view_universe($u)) {
+    set_flash('warning', 'এই ব্লুপ্রিন্টটি প্রাইভেট। দেখতে অ্যাডমিন হিসেবে লগইন করুন।');
+    redirect(route_url('login'));
+}
 
-$allUniverses = $pdo->query('SELECT id, icon, title_bn, title_en FROM universes ORDER BY is_idea_spark ASC, id ASC')->fetchAll();
+$allUniverses = $pdo->query("SELECT id, icon, title_bn, title_en FROM universes{$visWhere} ORDER BY is_idea_spark ASC, id ASC")->fetchAll();
 
 $rmStmt = $pdo->prepare('SELECT * FROM roadmap_steps WHERE universe_id = ? ORDER BY step_order ASC, id ASC');
 $rmStmt->execute([$universeId]);

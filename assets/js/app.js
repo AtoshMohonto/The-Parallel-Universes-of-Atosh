@@ -388,6 +388,77 @@
     showToast(data.message || 'Feature updated', 'success');
   };
 
+  window.toggleUniverseVisibility = async function (btn, universeId) {
+    btn.disabled = true;
+    const data = await window.apiPost({ action: 'toggle_universe_visibility', universe_id: universeId });
+    btn.disabled = false;
+    if (!data.ok) return;
+    applyBadgeMeta(btn, data.badge);
+    const row = btn.closest('[data-admin-univ-row]');
+    if (row) {
+      row.setAttribute('data-visibility', data.new_visibility);
+    }
+    showToast(data.message || 'Visibility updated', 'success');
+  };
+
+  window.updateUniverseStatus = async function (selectEl, universeId) {
+    const status = selectEl.value;
+    selectEl.disabled = true;
+    const data = await window.apiPost({ action: 'update_universe_status', universe_id: universeId, status });
+    selectEl.disabled = false;
+    if (!data.ok) return;
+    const row = selectEl.closest('[data-admin-univ-row]');
+    if (row) {
+      row.setAttribute('data-status', data.new_status);
+    }
+    showToast(data.message || 'Status updated', 'success');
+  };
+
+  window.cyclePlanStatus = async function (btn, id) {
+    btn.disabled = true;
+    const data = await window.apiPost({ action: 'toggle_plan_status', id });
+    btn.disabled = false;
+    if (!data.ok) return;
+    applyBadgeMeta(btn, data.badge);
+    const row = btn.closest('[data-plan-row]');
+    if (row) {
+      const titleEl = row.querySelector('[data-plan-title]');
+      if (titleEl) {
+        titleEl.classList.toggle('line-through', data.new_status === 'done');
+        titleEl.classList.toggle('opacity-60', data.new_status === 'done');
+      }
+    }
+    showToast(data.message || 'Plan updated', 'success');
+  };
+
+  window.cyclePostVideoStatus = async function (btn, id) {
+    btn.disabled = true;
+    const data = await window.apiPost({ action: 'cycle_post_video_status', id });
+    btn.disabled = false;
+    if (!data.ok) return;
+    applyBadgeMeta(btn, data.badge);
+    showToast(data.message || 'Video status updated', 'success');
+  };
+
+  window.moveMediaItem = async function (id, direction) {
+    const data = await window.apiPost({ action: 'reorder_media_item', id, direction });
+    if (data.ok) {
+      window.location.reload();
+    }
+  };
+
+  window.copyShareLink = function (url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        showToast(currentLang() === 'en' ? 'Link copied! 🔗' : 'লিংক কপি হয়েছে! 🔗', 'success');
+      }).catch(() => {
+        prompt('Copy link:', url);
+      });
+    } else {
+      prompt('Copy link:', url);
+    }
+  };
+
   window.moveRoadmapStep = async function (id, direction) {
     const data = await window.apiPost({ action: 'reorder_roadmap_step', id, direction });
     if (data.ok) {
