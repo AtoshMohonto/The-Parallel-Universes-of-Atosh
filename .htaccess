@@ -1,17 +1,27 @@
-# The Parallel Universes of Atosh - Apache Configuration
-# Safe for both Local XAMPP and Hostinger Shared Hosting
+# The Parallel Universes of Atosh - Apache Security & SEO Configuration
+# Compatible with Local XAMPP and Hostinger Shared Hosting
 
 AddDefaultCharset UTF-8
 Options -Indexes
 
 <IfModule mod_headers.c>
-    Header set X-Content-Type-Options "nosniff"
-    Header set X-Frame-Options "SAMEORIGIN"
-    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+    # Enable HSTS when served over HTTPS on Hostinger
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 </IfModule>
 
-# Protect sensitive files from direct HTTP download
-<FilesMatch "\.(sql|md|log|env|ini)$">
+# Block direct HTTP access to internal PHP directories
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(config|includes|sql)/ - [F,L]
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
+</IfModule>
+
+# Protect sensitive files from direct download
+<FilesMatch "\.(sql|md|log|env|ini|bak|json|sh|git)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -20,3 +30,14 @@ Options -Indexes
         Deny from all
     </IfModule>
 </FilesMatch>
+
+# Explicitly allow PWA manifest.json
+<Files "manifest.json">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Allow from all
+    </IfModule>
+</Files>

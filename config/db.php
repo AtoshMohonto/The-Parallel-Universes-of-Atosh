@@ -8,45 +8,47 @@
 
 declare(strict_types=1);
 
+$__localCfgPath = __DIR__ . '/config.local.php';
+$__localCfg = is_file($__localCfgPath) ? (array)(require $__localCfgPath) : [];
+$__cfg = static function (string $key, mixed $default) use ($__localCfg): mixed {
+    return array_key_exists($key, $__localCfg) ? $__localCfg[$key] : $default;
+};
+
 // =========================================================================
 // 1. ENVIRONMENT SWITCH ('local' for XAMPP, 'production' for Hostinger)
+// Tip: Copy config/config.local.example.php -> config/config.local.php on
+//      Hostinger so secrets stay outside Git!
 // =========================================================================
-define('APP_ENV', 'local'); // Change to 'production' on Hostinger
+define('APP_ENV', (string)$__cfg('APP_ENV', 'local')); // Change to 'production' on Hostinger
 
 if (APP_ENV === 'production') {
-    // ---------------------------------------------------------------------
-    // PRODUCTION (Hostinger Shared Hosting) PRESET
-    // Replace these values with your Hostinger hPanel MySQL credentials
-    // ---------------------------------------------------------------------
-    define('DB_HOST', 'localhost');
-    define('DB_PORT', '3306');
-    define('DB_NAME', 'u123456789_parallel_univ'); // Your Hostinger DB name
-    define('DB_USER', 'u123456789_atosh_user');    // Your Hostinger DB user
-    define('DB_PASS', 'CHANGE_THIS_STRONG_PASS');  // Your Hostinger DB password
-    define('APP_DEBUG', false);
+    define('DB_HOST', (string)$__cfg('DB_HOST', 'localhost'));
+    define('DB_PORT', (string)$__cfg('DB_PORT', '3306'));
+    define('DB_NAME', (string)$__cfg('DB_NAME', 'u123456789_parallel_univ'));
+    define('DB_USER', (string)$__cfg('DB_USER', 'u123456789_atosh_user'));
+    define('DB_PASS', (string)$__cfg('DB_PASS', 'CHANGE_THIS_STRONG_PASS'));
+    define('APP_DEBUG', (bool)$__cfg('APP_DEBUG', false));
 } else {
-    // ---------------------------------------------------------------------
-    // LOCALHOST (XAMPP / WAMP / Laragon) PRESET
-    // ---------------------------------------------------------------------
-    define('DB_HOST', '127.0.0.1');
-    define('DB_PORT', '3306');
-    define('DB_NAME', 'parallel_universe_atosh');
-    define('DB_USER', 'root');
-    define('DB_PASS', '');
-    define('APP_DEBUG', true);
+    define('DB_HOST', (string)$__cfg('DB_HOST', '127.0.0.1'));
+    define('DB_PORT', (string)$__cfg('DB_PORT', '3306'));
+    define('DB_NAME', (string)$__cfg('DB_NAME', 'parallel_universe_atosh'));
+    define('DB_USER', (string)$__cfg('DB_USER', 'root'));
+    define('DB_PASS', (string)$__cfg('DB_PASS', ''));
+    define('APP_DEBUG', (bool)$__cfg('APP_DEBUG', true));
 }
 
 define('DB_CHARSET', 'utf8mb4');
 define('APP_NAME_EN', 'The Parallel Universes of Atosh');
 define('APP_NAME_BN', 'দ্য প্যারালাল ইউনিভার্স অফ অতশ');
-define('APP_VERSION', '1.0.0');
-define('FB_GROUP_URL', 'https://www.facebook.com/groups/'); // Replace with exact group link anytime
+define('APP_VERSION', '3.1.0');
+define('FB_GROUP_URL', (string)$__cfg('FB_GROUP_URL', 'https://www.facebook.com/groups/'));
+define('SITE_CANONICAL_URL', rtrim((string)$__cfg('SITE_CANONICAL_URL', ''), '/'));
 
 // Default credentials seeded on first install (CHANGE IMMEDIATELY on Hostinger!)
-define('DEFAULT_ADMIN_EMAIL', 'admin@atosh.universe');
-define('DEFAULT_ADMIN_PASS', 'Atosh@2026');
-define('DEFAULT_VIEWER_EMAIL', 'guest@atosh.universe');
-define('DEFAULT_VIEWER_PASS', 'Guest@2026');
+define('DEFAULT_ADMIN_EMAIL', (string)$__cfg('DEFAULT_ADMIN_EMAIL', 'admin@atosh.universe'));
+define('DEFAULT_ADMIN_PASS', (string)$__cfg('DEFAULT_ADMIN_PASS', 'Atosh@2026'));
+define('DEFAULT_VIEWER_EMAIL', (string)$__cfg('DEFAULT_VIEWER_EMAIL', 'guest@atosh.universe'));
+define('DEFAULT_VIEWER_PASS', (string)$__cfg('DEFAULT_VIEWER_PASS', 'Guest@2026'));
 
 // Timezone (Bangladesh Standard Time)
 date_default_timezone_set('Asia/Dhaka');

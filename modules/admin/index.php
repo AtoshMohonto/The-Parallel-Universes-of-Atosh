@@ -8,12 +8,13 @@
 require_admin(false);
 $pdo = get_db();
 require_once APP_ROOT . '/includes/migrations.php';
+require_once APP_ROOT . '/includes/security.php';
 
 $lang = current_lang();
 $me = current_user();
 $myId = (int)($me['id'] ?? 0);
 $tab = (string)($_GET['tab'] ?? 'universes');
-if (!in_array($tab, ['universes', 'users', 'settings', 'system'], true)) {
+if (!in_array($tab, ['universes', 'universe_editor', 'cleanup', 'users', 'settings', 'audit', 'system'], true)) {
     $tab = 'universes';
 }
 
@@ -27,11 +28,119 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'run_v2_migration') {
         try {
             $logs = run_v2_migration($pdo);
-            set_flash('success', 'v2 ডাটাবেস আপগ্রেড সফল হয়েছে! (' . count($logs) . ' ধাপ সম্পন্ন)');
+            log_activity($pdo, 'db_upgrade_v3', 'Executed safe upgrade (' . count($logs) . ' steps)');
+            set_flash('success', 'v3.0.0 ডাটাবেস আপগ্রেড সফল হয়েছে! (' . count($logs) . ' ধাপ সম্পন্ন)');
         } catch (Throwable $e) {
             set_flash('error', 'Migration failed: ' . $e->getMessage());
         }
         redirect(route_url('admin', ['tab' => $tab]));
+    }
+
+    if ($action === 'export_backup') {
+        $backup = [
+            'app'         => APP_NAME_EN,
+            'version'     => APP_VERSION,
+            'exported_at' => date('c'),
+            'tables'      => [],
+        ];
+        $tablesToExport = [
+            'universes', 'roadmap_steps', 'equipment_items', 'obstacles', 'app_features',
+            'inspirations', 'site_settings', 'universe_posts', 'universe_media', 'plans',
+            'gita_students', 'gita_attendance', 'gita_lessons', 'gita_expenses',
+            'finance_transactions', 'schema_migrations',
+        ];
+        foreach ($tablesToExport as $tbl) {
+            if (has_db_table($pdo, $tbl)) {
+                $backup['tables'][$tbl] = $pdo->query("SELECT * FROM `{$tbl}`")->fetchAll();
+            }
+        }
+        log_activity($pdo, 'backup_export', 'Downloaded full JSON backup');
+        $fname = 'atosh_universes_backup_' . date('Ymd_His') . '.json';
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $fname . '"');
+        echo json_encode($backup, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    if ($action === 'save_universe_full') {
+        $uid = (int)($_POST['universe_id'] ?? 0);
+        if ($uid > 0) {
+            $titleBn = trim((string)($_POST['title_bn'] ?? ''));
+            $titleEn = trim((string)($_POST['title_en'] ?? ''));
+            $icon = trim((string)($_POST['icon'] ?? '🪐')) ?: '🪐';
+            $category = trim((string)($_POST['category'] ?? 'General'));
+            $uType = array_key_exists($_POST['universe_type'] ?? '', get_universe_types_list()) ? $_POST['universe_type'] : 'active_career';
+            $status = in_array($_POST['status'] ?? '', get_all_universe_statuses(), true) ? $_POST['status'] : 'exploring';
+            $vis = ($_POST['visibility'] ?? 'public') === 'private' ? 'private' : 'public';
+            $clusterId = (int)($_POST['cluster_id'] ?? 0);
+            $clusterVal = $clusterId > 0 ? $clusterId : null;
+            $budget = max(0, (float)($_POST['target_budget'] ?? 0));
+            $savings = max(0, (float)($_POST['allocated_savings'] ?? 0));
+            $income = max(0, (float)($_POST['livelihood_monthly_income'] ?? 0));
+            $cost = max(0, (float)($_POST['monthly_running_cost'] ?? 0));
+            $demandLvl = in_array($_POST['demand_level'] ?? '', ['high', 'medium', 'low'], true) ? $_POST['demand_level'] : 'medium';
+            $demandAmt = max(0, (float)($_POST['monthly_demand_amount'] ?? 0));
+            $desc = trim((string)($_POST['description'] ?? ''));
+            $life = trim((string)($_POST['lifestyle_notes'] ?? ''));
+            $isDemo = !empty($_POST['is_demo']) ? 1 : 0;
+
+            if (has_universe_column($pdo, 'demand_level')) {
+                $pdo->prepare(
+                    'UPDATE universes SET
+                        title_bn = ?, title_en = ?, icon = ?, category = ?, universe_type = ?, status = ?, visibility = ?,
+                        target_budget = ?, allocated_savings = ?, livelihood_monthly_income = ?, monthly_running_cost = ?,
+                        demand_level = ?, monthly_demand_amount = ?, description = ?, lifestyle_notes = ?, is_demo = ?
+                     WHERE id = ?'
+                )->execute([
+                    $titleBn, $titleEn, $icon, $category, $uType, $status, $vis,
+                    $budget, $savings, $income, $cost, $demandLvl, $demandAmt, $desc, $life, $isDemo, $uid
+                ]);
+            }
+            if (has_universe_column($pdo, 'cluster_id') && array_key_exists('cluster_id', $_POST)) {
+                $pdo->prepare('UPDATE universes SET cluster_id = ? WHERE id = ?')->execute([$clusterVal, $uid]);
+            }
+            if (has_universe_column($pdo, 'ended_at')) {
+                if (is_ended_universe($status)) {
+                    $pdo->prepare('UPDATE universes SET ended_at = COALESCE(ended_at, NOW()) WHERE id = ?')->execute([$uid]);
+                } else {
+                    $pdo->prepare('UPDATE universes SET ended_at = NULL WHERE id = ?')->execute([$uid]);
+                }
+            }
+            recalculate_universe_progress($pdo, $uid);
+            log_activity($pdo, 'universe_edit_admin', "Edited universe #{$uid} ({$titleEn})");
+            set_flash('success', "ইউনিভার্স #{$uid}-এর সব তথ্য ও বাজেট সেভ হয়েছে! ✅");
+        }
+        redirect(route_url('admin', ['tab' => 'universe_editor', 'id' => $uid]));
+    }
+
+    if ($action === 'delete_child_row') {
+        $uid = (int)($_POST['universe_id'] ?? 0);
+        $table = (string)($_POST['table'] ?? '');
+        $rowId = (int)($_POST['row_id'] ?? 0);
+        if (in_array($table, ['roadmap_steps', 'equipment_items', 'obstacles'], true) && $rowId > 0 && $uid > 0) {
+            $pdo->prepare("DELETE FROM `{$table}` WHERE id = ? AND universe_id = ?")->execute([$rowId, $uid]);
+            recalculate_universe_progress($pdo, $uid);
+            set_flash('info', 'আইটেমটি মুছে ফেলা হয়েছে।');
+        }
+        redirect(route_url('admin', ['tab' => 'universe_editor', 'id' => $uid]));
+    }
+
+    if ($action === 'bulk_delete_universes') {
+        $confirm = trim((string)($_POST['confirm_word'] ?? ''));
+        $ids = array_values(array_filter(array_map('intval', (array)($_POST['universe_ids'] ?? [])), fn($v) => $v > 0));
+        if ($confirm !== 'DELETE') {
+            set_flash('error', 'মুছে ফেলার জন্য কনফার্মেশন বক্সে সঠিকভাবে DELETE লিখুন।');
+        } elseif (empty($ids)) {
+            set_flash('warning', 'কোনো ইউনিভার্স নির্বাচন করা হয়নি।');
+        } else {
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $pdo->prepare("DELETE FROM universes WHERE id IN ({$ph})");
+            $stmt->execute($ids);
+            $cnt = $stmt->rowCount();
+            log_activity($pdo, 'bulk_delete', "Deleted {$cnt} universes: " . implode(',', $ids));
+            set_flash('success', "{$cnt}টি ডামি/নির্বাচিত ইউনিভার্স স্থায়ীভাবে মুছে ফেলা হয়েছে।");
+        }
+        redirect(route_url('admin', ['tab' => 'cleanup']));
     }
 
     if ($action === 'create_user') {
@@ -271,14 +380,25 @@ require APP_ROOT . '/includes/header.php';
   </div>
 </section>
 
+<!-- Default Password Security Warning -->
+<?php if (is_using_default_admin_password($pdo)): ?>
+  <section class="glass-card rounded-2xl p-4 mb-5 border border-rose-400/50 bg-rose-500/10 text-xs sm:text-sm text-rose-200 flex flex-wrap items-center justify-between gap-3">
+    <span>🚨 <strong>সিকিউরিটি সতর্কতা:</strong> আপনি এখনো ডিফল্ট অ্যাডমিন পাসওয়ার্ড (<code>Atosh@2026</code>) ব্যবহার করছেন! Hostinger-এ লাইভ করার আগে <strong>Users &amp; Access</strong> ট্যাব থেকে অবশ্যই পরিবর্তন করুন।</span>
+    <a href="<?= e(route_url('admin', ['tab' => 'users'])) ?>" class="btn-danger px-4 py-1.5 text-xs shrink-0">পাসওয়ার্ড পরিবর্তন করুন →</a>
+  </section>
+<?php endif; ?>
+
 <!-- Tabs -->
 <div class="flex items-center gap-2 overflow-x-auto pb-2 mb-5">
   <?php
   $tabs = [
-      'universes' => ['icon' => '🪐', 'bn' => 'ইউনিভার্স কন্ট্রোল', 'en' => 'Universes'],
-      'users'     => ['icon' => '👥', 'bn' => 'ইউজার ও অ্যাক্সেস',  'en' => 'Users & Access'],
-      'settings'  => ['icon' => '⚙️', 'bn' => 'সাইট সেটিংস',       'en' => 'Site Settings'],
-      'system'    => ['icon' => '🩺', 'bn' => 'সিস্টেম ও মাইগ্রেশন', 'en' => 'System & DB'],
+      'universes'       => ['icon' => '🪐', 'bn' => 'ইউনিভার্স কন্ট্রোল',  'en' => 'Universes'],
+      'universe_editor' => ['icon' => '✏️', 'bn' => 'প্রতি-ইউনিভার্স এডিটর', 'en' => 'Full Editor'],
+      'cleanup'         => ['icon' => '🧹', 'bn' => 'ডামি ক্লিনআপ ও ব্যাকআপ', 'en' => 'Cleanup & Backup'],
+      'users'           => ['icon' => '👥', 'bn' => 'ইউজার ও অ্যাক্সেস',   'en' => 'Users & Access'],
+      'settings'        => ['icon' => '⚙️', 'bn' => 'সাইট সেটিংস',        'en' => 'Site Settings'],
+      'audit'           => ['icon' => '🛡️', 'bn' => 'সিকিউরিটি অডিট লগ',   'en' => 'Audit Log'],
+      'system'          => ['icon' => '🩺', 'bn' => 'সিস্টেম ও মাইগ্রেশন',  'en' => 'System & DB'],
   ];
   foreach ($tabs as $tk => $tm):
       $active = ($tab === $tk);
@@ -293,7 +413,49 @@ require APP_ROOT . '/includes/header.php';
   <?php endforeach; ?>
 </div>
 
-<?php if ($tab === 'universes'): ?>
+<?php if ($tab === 'universe_editor'): ?>
+  <?php require APP_ROOT . '/modules/admin/universe_editor.php'; ?>
+<?php elseif ($tab === 'cleanup'): ?>
+  <?php require APP_ROOT . '/modules/admin/cleanup_backup.php'; ?>
+<?php elseif ($tab === 'audit'): ?>
+  <div class="glass-card rounded-2xl overflow-hidden">
+    <div class="p-4 border-b border-white/10 font-display font-bold flex items-center justify-between">
+      <span>🛡️ সাম্প্রতিক সিকিউরিটি ও অ্যাডমিন অ্যাক্টিভিটি লগ</span>
+      <span class="text-xs muted-text">সর্বশেষ ৫০টি ইভেন্ট</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs sm:text-sm text-left">
+        <thead class="text-xs uppercase muted-text border-b border-white/10 bg-white/5">
+          <tr>
+            <th class="py-2.5 px-4">সময়</th>
+            <th class="py-2.5 px-4">অ্যাকশন</th>
+            <th class="py-2.5 px-4">ইউজার</th>
+            <th class="py-2.5 px-4">বিস্তারিত</th>
+            <th class="py-2.5 px-4">IP</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-white/10">
+          <?php
+          $auditRows = has_db_table($pdo, 'activity_logs')
+              ? $pdo->query('SELECT * FROM activity_logs ORDER BY id DESC LIMIT 50')->fetchAll()
+              : [];
+          if (empty($auditRows)): ?>
+            <tr><td colspan="5" class="py-8 text-center muted-text">এখনো কোনো লগ রেকর্ড হয়নি।</td></tr>
+          <?php endif;
+          foreach ($auditRows as $lr): ?>
+            <tr class="hover:bg-white/5">
+              <td class="py-2.5 px-4 font-mono text-[11px] whitespace-nowrap"><?= e($lr['created_at']) ?></td>
+              <td class="py-2.5 px-4"><span class="glass-badge badge-cyan"><?= e($lr['action']) ?></span></td>
+              <td class="py-2.5 px-4 text-xs"><?= e($lr['user_email'] ?: 'Guest') ?></td>
+              <td class="py-2.5 px-4 text-xs secondary-text"><?= e($lr['details']) ?></td>
+              <td class="py-2.5 px-4 font-mono text-[11px] muted-text"><?= e($lr['ip_address']) ?></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<?php elseif ($tab === 'universes'): ?>
   <!-- Quick Type Summary Chips -->
   <div class="flex flex-wrap gap-2 mb-4 text-xs">
     <?php foreach (get_universe_types_list() as $tk => $tm): ?>
@@ -396,9 +558,9 @@ require APP_ROOT . '/includes/header.php';
               </td>
               <td class="py-3 px-4 whitespace-nowrap">
                 <select onchange="updateUniverseStatus(this, <?= $uid ?>)"
-                        class="form-input text-xs py-1 px-2 w-auto min-w-[110px]">
-                  <?php foreach (['exploring' => 'Exploring', 'active' => 'Active', 'paused' => 'Paused', 'completed' => 'Completed'] as $sk => $sl): ?>
-                    <option value="<?= $sk ?>" <?= $u['status'] === $sk ? 'selected' : '' ?>><?= $sl ?></option>
+                        class="form-input text-xs py-1 px-2 w-auto min-w-[130px]">
+                  <?php foreach (get_all_universe_statuses() as $sk): ?>
+                    <option value="<?= $sk ?>" <?= $u['status'] === $sk ? 'selected' : '' ?>><?= e(status_badge_meta($sk)['en']) ?></option>
                   <?php endforeach; ?>
                 </select>
               </td>
@@ -417,7 +579,7 @@ require APP_ROOT . '/includes/header.php';
               <td class="py-3 px-4 whitespace-nowrap text-right">
                 <div class="inline-flex items-center gap-1.5">
                   <a href="<?= e(route_url('universe_view', ['id' => $uid])) ?>" class="icon-pill w-8 h-8 text-xs" title="Open Workspace">👁️</a>
-                  <a href="<?= e(route_url('universe_edit', ['id' => $uid])) ?>" class="icon-pill w-8 h-8 text-xs" title="Edit">✏️</a>
+                  <a href="<?= e(route_url('admin', ['tab' => 'universe_editor', 'id' => $uid])) ?>" class="icon-pill w-8 h-8 text-xs" title="Full Content & Budget Editor">✏️</a>
                   <a href="<?= e(route_url('invoice', ['universe_id' => $uid])) ?>" class="icon-pill w-8 h-8 text-xs" title="Blueprint / PDF">🖨️</a>
                   <form method="post" action="<?= e(route_url('universe_delete')) ?>" class="inline"
                         onsubmit="return confirm('এই ইউনিভার্সটি ও এর সব ডেটা স্থায়ীভাবে মুছে ফেলবেন?');">

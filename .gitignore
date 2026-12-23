@@ -1,0 +1,16 @@
+# Local environment overrides & Hostinger secrets (NEVER commit this file!)
+config/config.local.php
+.env
+
+# Runtime user uploads (keep .htaccess & .gitkeep)
+uploads/images/*
+!uploads/images/.gitkeep
+uploads/videos/*
+!uploads/videos/.gitkeep
+
+# Backups & logs
+*.log
+*.bak
+backups/
+.DS_Store
+Thumbs.db

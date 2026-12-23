@@ -276,27 +276,53 @@ try {
             ]);
 
         // -----------------------------------------------------------------
-        // 9. UPDATE UNIVERSE STATUS (exploring / active / paused / completed)
+        // 9. UPDATE UNIVERSE STATUS (including Collapse / Big Crunch / Void / Abyss)
         // -----------------------------------------------------------------
         case 'update_universe_status':
             $uid = (int)($input['universe_id'] ?? 0);
             $status = (string)($input['status'] ?? '');
-            $allowed = ['exploring', 'active', 'paused', 'completed'];
+            $allowed = get_all_universe_statuses();
             if (!in_array($status, $allowed, true)) {
                 json_response(['ok' => false, 'error' => 'Invalid status value'], 422);
             }
-            $stmt = $pdo->prepare('SELECT id FROM universes WHERE id = ? LIMIT 1');
+            $stmt = $pdo->prepare('SELECT id, title_bn FROM universes WHERE id = ? LIMIT 1');
             $stmt->execute([$uid]);
-            if (!$stmt->fetchColumn()) {
+            $uRow = $stmt->fetch();
+            if (!$uRow) {
                 json_response(['ok' => false, 'error' => 'Universe not found'], 404);
             }
-            $pdo->prepare('UPDATE universes SET status = ? WHERE id = ?')->execute([$status, $uid]);
+            if (is_ended_universe($status) && has_universe_column($pdo, 'ended_at')) {
+                $reason = trim((string)($input['end_reason'] ?? ''));
+                $pdo->prepare('UPDATE universes SET status = ?, end_reason = COALESCE(NULLIF(?, ""), end_reason), ended_at = COALESCE(ended_at, NOW()) WHERE id = ?')
+                    ->execute([$status, $reason, $uid]);
+            } elseif (!is_ended_universe($status) && has_universe_column($pdo, 'ended_at')) {
+                $pdo->prepare('UPDATE universes SET status = ?, ended_at = NULL WHERE id = ?')->execute([$status, $uid]);
+            } else {
+                $pdo->prepare('UPDATE universes SET status = ? WHERE id = ?')->execute([$status, $uid]);
+            }
 
             json_response([
                 'ok'         => true,
                 'new_status' => $status,
                 'badge'      => status_badge_meta($status),
-                'message'    => 'স্ট্যাটাস আপডেট হয়েছে: ' . ucfirst($status),
+                'message'    => 'স্ট্যাটাস আপডেট হয়েছে: ' . status_badge_meta($status)['bn'],
+            ]);
+
+        // -----------------------------------------------------------------
+        // 9b. MOVE UNIVERSE TO A CLUSTER
+        // -----------------------------------------------------------------
+        case 'move_universe_cluster':
+            if (!has_universe_column($pdo, 'cluster_id')) {
+                json_response(['ok' => false, 'error' => 'Please run v3.1 upgrade first.'], 400);
+            }
+            $uid = (int)($input['universe_id'] ?? 0);
+            $cid = (int)($input['cluster_id'] ?? 0);
+            $pdo->prepare('UPDATE universes SET cluster_id = ? WHERE id = ?')
+                ->execute([$cid > 0 ? $cid : null, $uid]);
+            json_response([
+                'ok'         => true,
+                'cluster_id' => $cid,
+                'message'    => 'ইউনিভার্স ক্লাস্টার পরিবর্তন হয়েছে! 🪐',
             ]);
 
         // -----------------------------------------------------------------

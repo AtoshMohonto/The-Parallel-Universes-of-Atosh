@@ -19,17 +19,39 @@ $siteSettings = (isset($pdo) && $pdo instanceof PDO) ? get_site_settings($pdo) :
     'owner_tagline_bn' => 'স্বপ্ন, পরিকল্পনা ও জীবনের ব্লুপ্রিন্ট',
     'owner_tagline_en' => 'Dreams, Roadmaps & Life Blueprints',
 ];
+require_once APP_ROOT . '/includes/seo_helper.php';
+$seoMeta = $seoMeta ?? [];
+if (empty($seoMeta['title'])) {
+    $seoMeta['title'] = $pageTitle . ' — ' . APP_NAME_EN;
+}
+if ($isAdmin && in_array($activeRoute, ['admin', 'finance', 'gita_school'], true)) {
+    $seoMeta['robots'] = 'noindex, nofollow';
+}
+$switcherUniverses = [];
+if (isset($pdo) && $pdo instanceof PDO) {
+    try {
+        $swWhere = visibility_sql_clause($pdo, '', true);
+        $switcherUniverses = $pdo->query("SELECT id, icon, title_bn, title_en FROM universes{$swWhere} ORDER BY status = 'active' DESC, id ASC")->fetchAll();
+    } catch (Throwable $e) {
+        $switcherUniverses = [];
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?= e($lang) ?>" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6366f1">
   <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
   <meta name="base-url" content="<?= e(base_url('')) ?>">
   <meta name="api-url" content="<?= e(base_url('api/ajax_handlers.php')) ?>">
   <meta name="is-admin" content="<?= $isAdmin ? '1' : '0' ?>">
   <title><?= e($pageTitle) ?> — <?= e(APP_NAME_EN) ?></title>
+  <link rel="icon" type="image/svg+xml" href="<?= e(base_url('assets/icon.svg')) ?>">
+  <link rel="manifest" href="<?= e(base_url('manifest.json')) ?>">
+  <link rel="apple-touch-icon" href="<?= e(base_url('assets/icon.svg')) ?>">
+  <?= render_seo_head($seoMeta) ?>
 
   <!-- Google Fonts: Space Grotesk + Inter + Hind Siliguri (crisp Bengali typography) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -112,14 +134,17 @@ $siteSettings = (isset($pdo) && $pdo instanceof PDO) ? get_site_settings($pdo) :
           <?php
           $navItems = [
               ['route' => 'dashboard',   'icon' => '🪐', 'bn' => 'ড্যাশবোর্ড',     'en' => 'Dashboard'],
+              ['route' => 'clusters',    'icon' => '🕳️', 'bn' => 'ক্লাস্টার ও ভয়েড', 'en' => 'Clusters'],
+              ['route' => 'multiverse',  'icon' => '🌳', 'bn' => 'ব্রাঞ্চ ম্যাপ',  'en' => 'Multiverse'],
               ['route' => 'journal',     'icon' => '📝', 'bn' => 'জার্নাল',        'en' => 'Journal'],
               ['route' => 'media',       'icon' => '🎞️', 'bn' => 'প্লেলিস্ট',      'en' => 'Playlist'],
               ['route' => 'plans',       'icon' => '🗓️', 'bn' => 'প্ল্যানার',      'en' => 'Plans'],
               ['route' => 'roadmap',     'icon' => '🗺️', 'bn' => 'রোডম্যাপ',       'en' => 'Roadmap'],
-              ['route' => 'equipment',   'icon' => '🎒', 'bn' => 'ইকুইপমেন্ট',     'en' => 'Equipment'],
-              ['route' => 'savings',     'icon' => '💰', 'bn' => 'সঞ্চয়',          'en' => 'Savings'],
-              ['route' => 'obstacles',   'icon' => '🛡️', 'bn' => 'বাধা',           'en' => 'Obstacles'],
           ];
+          if ($isAdmin) {
+              $navItems[] = ['route' => 'gita_school', 'icon' => '🕉️', 'bn' => 'গীতা স্কুল', 'en' => 'Gita School'];
+              $navItems[] = ['route' => 'finance',     'icon' => '💳', 'bn' => 'ফাইন্যান্স',  'en' => 'Finance'];
+          }
           foreach ($navItems as $item):
               $isActive = ($activeRoute === $item['route']);
           ?>
@@ -135,6 +160,20 @@ $siteSettings = (isset($pdo) && $pdo instanceof PDO) ? get_site_settings($pdo) :
 
         <!-- Right Controls -->
         <div class="flex items-center gap-2">
+          <!-- Quick Universe Switcher -->
+          <?php if (!empty($switcherUniverses)): ?>
+            <select aria-label="Switch universe"
+                    onchange="if(this.value) window.location.href=this.value;"
+                    class="hidden lg:block form-input text-xs py-1.5 px-2 h-9 max-w-[145px]">
+              <option value="">⇄ Switch...</option>
+              <?php foreach ($switcherUniverses as $sw): ?>
+                <option value="<?= e(route_url('universe_view', ['id' => (int)$sw['id']])) ?>">
+                  <?= e($sw['icon'] . ' ' . universe_title($sw, $lang)) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+          <?php endif; ?>
+
           <!-- Quick-Add Dream / Idea Spark -->
           <button type="button"
                   onclick="openQuickSparkModal()"

@@ -14,7 +14,11 @@ function v2_migration_status(PDO $pdo): array
 {
     $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
 
-    $requiredCols = ['universe_type', 'visibility', 'start_date', 'end_date', 'lifestyle_notes', 'cover_image'];
+    $requiredCols = [
+        'universe_type', 'visibility', 'start_date', 'end_date', 'lifestyle_notes', 'cover_image',
+        'parent_universe_id', 'fork_reason', 'fork_date', 'demand_level', 'monthly_demand_amount', 'is_demo',
+        'cluster_id', 'end_reason', 'ended_at',
+    ];
     $existingCols = [];
     if ($dbName !== '') {
         $stmt = $pdo->prepare(
@@ -26,7 +30,12 @@ function v2_migration_status(PDO $pdo): array
     }
     $missingCols = array_values(array_diff($requiredCols, $existingCols));
 
-    $requiredTables = ['site_settings', 'universe_posts', 'universe_media', 'plans'];
+    $requiredTables = [
+        'site_settings', 'universe_posts', 'universe_media', 'plans',
+        'schema_migrations', 'login_attempts', 'activity_logs',
+        'gita_students', 'gita_attendance', 'gita_lessons', 'gita_expenses',
+        'finance_transactions', 'universe_clusters',
+    ];
     $existingTables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
     $missingTables = array_values(array_diff($requiredTables, $existingTables));
 
@@ -44,12 +53,12 @@ function v2_migration_status(PDO $pdo): array
         }
     }
 
-    $seedCheckIds = [16, 17, 18, 19, 20, 21, 22, 23, 24];
+    $seedCheckIds = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25];
     $existingSeedIds = [];
     if (in_array('universes', $existingTables, true)) {
         $existingSeedIds = array_map(
             'intval',
-            $pdo->query('SELECT id FROM universes WHERE id IN (16,17,18,19,20,21,22,23,24)')->fetchAll(PDO::FETCH_COLUMN)
+            $pdo->query('SELECT id FROM universes WHERE id IN (16,17,18,19,20,21,22,23,24,25)')->fetchAll(PDO::FETCH_COLUMN)
         );
     }
     $missingSeeds = array_values(array_diff($seedCheckIds, $existingSeedIds));
@@ -61,7 +70,7 @@ function v2_migration_status(PDO $pdo): array
         'missing_cols'   => $missingCols,
         'missing_tables' => $missingTables,
         'missing_seeds'  => $missingSeeds,
-        'schema_version' => $isComplete ? '2.3.0' : '1.x / 2.x',
+        'schema_version' => $isComplete ? '3.1.0' : '2.x / 3.0',
     ];
 }
 
@@ -519,16 +528,312 @@ function run_v2_migration(PDO $pdo): array
         }
     }
 
+    // 10. Run v3.0.0 security, Gita School portal, Personal Finance & Multiverse branching upgrade
+    foreach (run_v3_migration($pdo) as $v3Log) {
+        $logs[] = $v3Log;
+    }
+
     // Recalculate progress for newly seeded & enriched universes
-    foreach ([5, 16, 17, 18, 19, 20, 21, 22, 23, 24] as $uid) {
+    foreach ([5, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] as $uid) {
         if ($uid === 19 || $uid === 20) {
-            // Keep completed past chapters at 100% if no pending items
             continue;
         }
         recalculate_universe_progress($pdo, $uid);
     }
-    $pdo->prepare('INSERT INTO `site_settings` (`setting_key`, `setting_value`) VALUES ("schema_version", "2.3.0") ON DUPLICATE KEY UPDATE `setting_value` = "2.3.0"')->execute();
-    $logs[] = 'Seeded universes 16–24, Gita School (#5), Junior IT (#23), and Sohoj Web (#24).';
+    $pdo->prepare('INSERT INTO `site_settings` (`setting_key`, `setting_value`) VALUES ("schema_version", "3.1.0") ON DUPLICATE KEY UPDATE `setting_value` = "3.1.0"')->execute();
+    $logs[] = 'Synchronized universes 16–25, Clusters, and Collapse/Void/Abyss states (v3.1.0).';
+
+    return $logs;
+}
+
+/**
+ * Idempotent v3.0.0 upgrade: Security logs, Gita School Management,
+ * Personal Finance Universe (#25), Multiverse branching & demand columns.
+ */
+function run_v3_migration(PDO $pdo): array
+{
+    $logs = [];
+    $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `schema_migrations` (
+          `version` VARCHAR(32) NOT NULL,
+          `description` VARCHAR(255) NOT NULL,
+          `applied_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`version`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `login_attempts` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `ip_address` VARCHAR(45) NOT NULL,
+          `email` VARCHAR(190) NOT NULL DEFAULT '',
+          `attempted_at` INT UNSIGNED NOT NULL,
+          PRIMARY KEY (`id`),
+          KEY `idx_login_ip_time` (`ip_address`, `attempted_at`),
+          KEY `idx_login_email_time` (`email`, `attempted_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `activity_logs` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `user_id` INT UNSIGNED DEFAULT NULL,
+          `user_email` VARCHAR(190) DEFAULT NULL,
+          `action` VARCHAR(100) NOT NULL,
+          `details` TEXT DEFAULT NULL,
+          `ip_address` VARCHAR(45) DEFAULT NULL,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_activity_created` (`created_at`),
+          KEY `idx_activity_action` (`action`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `gita_students` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `full_name` VARCHAR(160) NOT NULL,
+          `guardian_name` VARCHAR(160) DEFAULT NULL,
+          `guardian_phone` VARCHAR(40) DEFAULT NULL,
+          `class_grade` VARCHAR(60) DEFAULT NULL,
+          `admission_date` DATE DEFAULT NULL,
+          `admission_fee` DECIMAL(10,2) NOT NULL DEFAULT 300.00,
+          `fee_paid` TINYINT(1) NOT NULL DEFAULT 0,
+          `birth_cert_submitted` TINYINT(1) NOT NULL DEFAULT 0,
+          `parent_nid_submitted` TINYINT(1) NOT NULL DEFAULT 0,
+          `status` ENUM('active','inactive') NOT NULL DEFAULT 'active',
+          `notes` TEXT DEFAULT NULL,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_gita_students_status` (`status`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `gita_attendance` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `student_id` INT UNSIGNED NOT NULL,
+          `session_date` DATE NOT NULL,
+          `status` ENUM('present','absent','late') NOT NULL DEFAULT 'present',
+          `notes` VARCHAR(255) DEFAULT NULL,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `uq_gita_att_student_date` (`student_id`, `session_date`),
+          KEY `idx_gita_att_date` (`session_date`),
+          CONSTRAINT `fk_gita_att_student` FOREIGN KEY (`student_id`) REFERENCES `gita_students` (`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `gita_lessons` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `session_date` DATE NOT NULL,
+          `topic_title` VARCHAR(255) NOT NULL,
+          `lesson_type` ENUM('gita_recitation','song','scripture','stage_practice','english_gita','event') NOT NULL DEFAULT 'gita_recitation',
+          `description` TEXT DEFAULT NULL,
+          `homework` TEXT DEFAULT NULL,
+          `status` ENUM('planned','taught') NOT NULL DEFAULT 'planned',
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_gita_lessons_date` (`session_date`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `gita_expenses` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `entry_type` ENUM('income','expense') NOT NULL DEFAULT 'expense',
+          `category` VARCHAR(60) NOT NULL DEFAULT 'snacks',
+          `title` VARCHAR(255) NOT NULL,
+          `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+          `entry_date` DATE NOT NULL,
+          `notes` TEXT DEFAULT NULL,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_gita_exp_date` (`entry_date`),
+          KEY `idx_gita_exp_type` (`entry_type`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `finance_transactions` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `universe_id` INT UNSIGNED DEFAULT NULL,
+          `tx_type` ENUM('income','expense') NOT NULL DEFAULT 'income',
+          `category` VARCHAR(60) NOT NULL DEFAULT 'other',
+          `title` VARCHAR(255) NOT NULL,
+          `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+          `tx_date` DATE NOT NULL,
+          `is_recurring` TINYINT(1) NOT NULL DEFAULT 0,
+          `notes` TEXT DEFAULT NULL,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_fin_tx_date` (`tx_date`),
+          KEY `idx_fin_tx_type` (`tx_type`),
+          KEY `idx_fin_tx_univ` (`universe_id`),
+          CONSTRAINT `fk_fin_tx_universe` FOREIGN KEY (`universe_id`) REFERENCES `universes` (`id`) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $logs[] = 'Verified v3 tables (security, Gita School, Personal Finance).';
+
+    $colCheck = $pdo->prepare(
+        'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = "universes" AND COLUMN_NAME = ?'
+    );
+    $v3Cols = [
+        'parent_universe_id'    => 'ADD COLUMN `parent_universe_id` INT UNSIGNED DEFAULT NULL AFTER `id`',
+        'fork_reason'           => 'ADD COLUMN `fork_reason` TEXT DEFAULT NULL AFTER `lifestyle_notes`',
+        'fork_date'             => 'ADD COLUMN `fork_date` DATETIME DEFAULT NULL AFTER `fork_reason`',
+        'demand_level'          => "ADD COLUMN `demand_level` ENUM('high','medium','low') NOT NULL DEFAULT 'medium' AFTER `monthly_running_cost`",
+        'monthly_demand_amount' => 'ADD COLUMN `monthly_demand_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `demand_level`',
+        'is_demo'               => 'ADD COLUMN `is_demo` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_idea_spark`',
+    ];
+    foreach ($v3Cols as $c => $ddl) {
+        $colCheck->execute([$dbName, $c]);
+        if ((int)$colCheck->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE `universes` {$ddl}");
+            $logs[] = "Added column universes.{$c}.";
+        }
+    }
+
+    $idxCheck = $pdo->prepare(
+        'SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = "universes" AND INDEX_NAME = "idx_universes_parent"'
+    );
+    $idxCheck->execute([$dbName]);
+    if ((int)$idxCheck->fetchColumn() === 0) {
+        $pdo->exec('ALTER TABLE `universes` ADD KEY `idx_universes_parent` (`parent_universe_id`)');
+    }
+
+    // Tag pure template demo universes (never touching user's real entries!)
+    $pdo->exec('UPDATE `universes` SET `is_demo` = 1 WHERE `id` IN (1, 2, 4, 14, 15)');
+
+    // Seed Personal Finance Hub (#25, Private)
+    $pdo->prepare(
+        'INSERT IGNORE INTO `universes`
+         (`id`, `title_bn`, `title_en`, `icon`, `category`, `universe_type`, `visibility`, `start_date`, `end_date`,
+          `description`, `plan_b_alternative`, `livelihood_monthly_income`, `monthly_running_cost`,
+          `demand_level`, `monthly_demand_amount`, `risks_and_challenges`, `lifestyle_notes`,
+          `is_idea_spark`, `is_demo`, `allocated_savings`, `target_budget`, `progress_percent`, `status`)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        25, 'পার্সোনাল ফাইন্যান্স ও বাজেট হাব', 'Personal Finance & Cashflow Hub', '💳', 'Finance', 'active_career', 'private', '2026-12-01', null,
+        'স্যালারি (অভিজাত ও শামসুল হক অটো রাইস মিল), প্রাইভেট টিউশনি, সহজ ওয়েব এবং সব প্যারালাল ইউনিভার্সের আয়-ব্যয়, সঞ্চয় ও মাসিক চাহিদার একক প্রাইভেট কন্ট্রোল রুম।',
+        'জরুরি ফান্ড (Emergency Fund) তৈরি করে ৬ মাসের খরচ নিরাপদ রাখা।',
+        0.00, 0.00, 'high', 0.00,
+        'অনিয়মিত আয় ও একাধিক প্রজেক্টে ছড়িয়ে-ছিটিয়ে খরচ হওয়ার ঝুঁকি।',
+        'প্রতিটি টাকা কোথা থেকে এলো এবং কোন ইউনিভার্সে কত ব্যয়/চাহিদা আছে তা সাপ্তাহিক ও মাসিকভাবে হিসাব রাখার অভ্যাস।',
+        0, 0, 0.00, 0.00, 10, 'active',
+    ]);
+
+    // Seed initial multiverse branch relationships (only when parent_universe_id is still NULL)
+    $branches = [
+        [16, 6,  'কোডিং থেকে সাইবার সিকিউরিটি ও পেনিট্রেশন টেস্টিং শাখা'],
+        [13, 6,  'সফটওয়্যার স্কিল থেকে নিজস্ব অ্যাপ স্টুডিও'],
+        [24, 6,  'কৌশিক দাদার সাথে সহজ ওয়েব স্টার্টআপ শুরু'],
+        [5,  9,  'শিক্ষকতা থেকে শুক্রবার সকালের ফ্রি গীতা স্কুল'],
+        [17, 4,  'কৃষি আগ্রহ থেকে মাশরুম চাষের সিজনাল অধ্যায়'],
+        [18, 4,  'অফ-সিজনে আলু চাষের পরীক্ষামূলক কৃষি উদ্যোগ'],
+        [12, 4,  'স্থানীয় ও বৈশ্বিক কৃষির দীর্ঘমেয়াদী স্বপ্ন'],
+        [20, 19, 'কম্পিউটার দোকানের ৬ মাস পর নগদে জবের অধ্যায়'],
+        [23, 20, 'কৌশিক দাদার মাধ্যমে অভিজাত ও রাইস মিলে পার্টটাইম আইটি'],
+        [22, 10, 'কনটেন্ট ক্রিয়েশন থেকে একাধিক ইউটিউব চ্যানেল হাব'],
+    ];
+    $brStmt = $pdo->prepare(
+        'UPDATE `universes` SET `parent_universe_id` = ?, `fork_reason` = COALESCE(NULLIF(`fork_reason`, ""), ?)
+         WHERE `id` = ? AND `parent_universe_id` IS NULL'
+    );
+    foreach ($branches as [$childId, $parentId, $reason]) {
+        $brStmt->execute([$parentId, $reason, $childId]);
+    }
+
+    $pdo->prepare(
+        'INSERT IGNORE INTO `schema_migrations` (`version`, `description`)
+         VALUES ("3.0.0", "Security tables, Gita School portal, Personal Finance Hub (#25), Multiverse branching & demand columns")'
+    )->execute();
+    $logs[] = 'Completed v3.0.0 schema upgrade and multiverse branch links.';
+
+    foreach (run_v3_1_migration($pdo) as $l) {
+        $logs[] = $l;
+    }
+
+    return $logs;
+}
+
+/**
+ * Idempotent v3.1.0 upgrade: Universe Clusters & Collapse/Big Crunch/Void/Abyss states.
+ */
+function run_v3_1_migration(PDO $pdo): array
+{
+    $logs = [];
+    $dbName = (string)$pdo->query('SELECT DATABASE()')->fetchColumn();
+
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `universe_clusters` (
+          `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+          `name_bn` VARCHAR(160) NOT NULL,
+          `name_en` VARCHAR(160) NOT NULL,
+          `icon` VARCHAR(32) NOT NULL DEFAULT '🌌',
+          `color_theme` VARCHAR(32) NOT NULL DEFAULT 'indigo',
+          `description` TEXT DEFAULT NULL,
+          `sort_order` INT UNSIGNED NOT NULL DEFAULT 1,
+          `is_archive` TINYINT(1) NOT NULL DEFAULT 0,
+          `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (`id`),
+          KEY `idx_clusters_sort` (`sort_order`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $pdo->exec(
+        "ALTER TABLE `universes`
+         MODIFY COLUMN `status` ENUM('exploring','active','paused','completed','collapsed','big_crunch','void','abyss') NOT NULL DEFAULT 'exploring'"
+    );
+
+    $colCheck = $pdo->prepare(
+        'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = "universes" AND COLUMN_NAME = ?'
+    );
+    foreach ([
+        'cluster_id' => 'ADD COLUMN `cluster_id` INT UNSIGNED DEFAULT NULL AFTER `parent_universe_id`',
+        'end_reason' => 'ADD COLUMN `end_reason` TEXT DEFAULT NULL AFTER `fork_date`',
+        'ended_at'   => 'ADD COLUMN `ended_at` DATETIME DEFAULT NULL AFTER `end_reason`',
+    ] as $c => $ddl) {
+        $colCheck->execute([$dbName, $c]);
+        if ((int)$colCheck->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE `universes` {$ddl}");
+            $logs[] = "Added column universes.{$c}.";
+        }
+    }
+
+    $idxCheck = $pdo->prepare(
+        'SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = "universes" AND INDEX_NAME = "idx_universes_cluster"'
+    );
+    $idxCheck->execute([$dbName]);
+    if ((int)$idxCheck->fetchColumn() === 0) {
+        $pdo->exec('ALTER TABLE `universes` ADD KEY `idx_universes_cluster` (`cluster_id`)');
+    }
+
+    $seedClusters = [
+        [1, 'রানিং ও সক্রিয় ক্লাস্টার',   'Running Core Cluster',    '⚡', 'emerald', 'বর্তমানে চলমান সব মূল কাজ, ক্যারিয়ার ও দায়িত্ব একসাথে।', 1, 0],
+        [2, 'স্বপ্ন, লক্ষ্য ও মিশন',       'Dreams & Missions',       '🎯', 'cyan',    'ভবিষ্যৎ স্বপ্ন, টেলিস্কোপ মিশন ও সৃজনশীল প্রজেক্ট।', 2, 0],
+        [3, 'সিজনাল ও কৃষি পরীক্ষাগার',    'Seasonal & Agro Lab',     '🌦️', 'amber',   'মৌসুমি চাষাবাদ, মাশরুম, অফ-সিজন আলু ও ফুড ব্যবসা।', 3, 0],
+        [4, 'কনটেন্ট ও মিডিয়া নেটওয়ার্ক', 'Media & YouTube Network', '📺', 'rose',    'ইউটিউব চ্যানেল, গেমিং ও সোশ্যাল মিডিয়া হাব।', 4, 0],
+        [5, 'অতীতের সম্পন্ন অধ্যায়',      'Completed Chapters',      '🕰️', 'purple',  'শেষ হওয়া সফল কাজ ও অভিজ্ঞতার ইতিহাস।', 5, 0],
+        [6, 'কোল্যাপস, ভয়েড ও অ্যাবাইস',  'Collapse, Void & Abyss',  '🕳️', 'slate',   'সিদ্ধান্তে বন্ধ হয়ে যাওয়া, গুটিয়ে নেওয়া বা পরিত্যক্ত ইউনিভার্স।', 6, 1],
+    ];
+    $insCl = $pdo->prepare(
+        'INSERT IGNORE INTO `universe_clusters` (id, name_bn, name_en, icon, color_theme, description, sort_order, is_archive)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    foreach ($seedClusters as $cl) {
+        $insCl->execute($cl);
+    }
+
+    $pdo->exec('UPDATE `universes` SET `cluster_id` = 1 WHERE `cluster_id` IS NULL AND `id` IN (5, 6, 9, 16, 23, 24, 25)');
+    $pdo->exec('UPDATE `universes` SET `cluster_id` = 2 WHERE `cluster_id` IS NULL AND `id` IN (1, 2, 3, 7, 8, 13, 15, 21)');
+    $pdo->exec('UPDATE `universes` SET `cluster_id` = 3 WHERE `cluster_id` IS NULL AND `id` IN (4, 11, 12, 14, 17, 18)');
+    $pdo->exec('UPDATE `universes` SET `cluster_id` = 4 WHERE `cluster_id` IS NULL AND `id` IN (10, 22)');
+    $pdo->exec('UPDATE `universes` SET `cluster_id` = 5 WHERE `cluster_id` IS NULL AND `id` IN (19, 20)');
+
+    $pdo->prepare('INSERT INTO `site_settings` (`setting_key`, `setting_value`) VALUES ("schema_version", "3.1.0") ON DUPLICATE KEY UPDATE `setting_value` = "3.1.0"')->execute();
+    $pdo->prepare('INSERT IGNORE INTO `schema_migrations` (`version`, `description`) VALUES ("3.1.0", "Universe Clusters & Collapse/Big Crunch/Void/Abyss states")')->execute();
+    $logs[] = 'Completed v3.1.0 clusters and Collapse/Void/Abyss migration.';
 
     return $logs;
 }

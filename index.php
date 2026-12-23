@@ -34,6 +34,10 @@ $routes = [
     'journal'         => '/modules/journal/index.php',
     'media'           => '/modules/media/index.php',
     'plans'           => '/modules/plans/index.php',
+    'multiverse'      => '/modules/multiverse/index.php',
+    'clusters'        => '/modules/clusters/index.php',
+    'gita_school'     => '/modules/gita_school/index.php',
+    'finance'         => '/modules/finance/index.php',
     'invoice'         => '/modules/invoice/blueprint.php',
     'admin'           => '/modules/admin/index.php',
 ];

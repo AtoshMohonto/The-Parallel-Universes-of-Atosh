@@ -261,7 +261,7 @@ try {
         </label>
 
         <p class="text-xs text-rose-300 bg-rose-500/10 border border-rose-400/25 rounded-xl p-3">
-          <strong>Fresh Install</strong> imports <code>sql/schema.sql</code>, which <strong>drops and recreates</strong> tables with fresh seed data for all 22 Core/Chapter/Goal/Media Universes + 2 Idea Sparks (24 total).
+          <strong>Fresh Install</strong> imports <code>sql/schema.sql</code>, which <strong>drops and recreates</strong> tables with fresh v3.0.0 schema + seed data for all 25 Universes (including Personal Finance Hub #25, Gita School Portal &amp; Security Logs).
         </p>
 
         <div class="flex flex-wrap items-center gap-3">
@@ -269,13 +269,13 @@ try {
             <button type="submit"
                     name="install_mode" value="upgrade_v2"
                     class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 font-bold text-sm hover:brightness-110 transition">
-              ⚡ Safe Upgrade to v2.3 (Keep Data)
+              ⚡ Safe Upgrade to v3.0 (Keep Data)
             </button>
           <?php endif; ?>
           <button type="submit"
                   name="install_mode" value="fresh"
                   class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 font-bold text-sm hover:brightness-110 transition">
-            🚀 Fresh Install Schema &amp; Seed (24)
+            🚀 Fresh Install Schema &amp; Seed (25)
           </button>
           <a href="<?= e(base_url('index.php')) ?>"
              class="py-3 px-4 rounded-xl bg-slate-800 border border-white/10 text-xs font-semibold hover:bg-slate-700 transition">

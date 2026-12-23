@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Disallow: /config/
+Disallow: /includes/
+Disallow: /sql/
+Disallow: /api/
+Disallow: /uploads/
+Disallow: /install.php
+Disallow: /*route=admin
+Disallow: /*route=finance
+Disallow: /*route=gita_school
+Disallow: /*route=login
+Disallow: /*route=register
+Disallow: /*route=logout
+
+# Explicitly allow AI crawlers to read public summary (llms.txt)
+Allow: /llms.txt
+Allow: /sitemap.php
+Allow: /sitemap.xml

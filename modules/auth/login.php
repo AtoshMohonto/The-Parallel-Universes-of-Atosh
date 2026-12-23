@@ -9,10 +9,11 @@ if (is_logged_in()) {
     redirect(route_url('dashboard'));
 }
 
+require_once APP_ROOT . '/includes/security.php';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
-    $email = trim((string)($_POST['email'] ?? ''));
+    $email = strtolower(trim((string)($_POST['email'] ?? '')));
     $password = (string)($_POST['password'] ?? '');
 
     if ($email === '' || $password === '') {
@@ -20,24 +21,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? 'Please enter both email and password.'
             : 'অনুগ্রহ করে ইমেইল এবং পাসওয়ার্ড দিন।';
     } else {
-        $stmt = $pdo->prepare('SELECT id, name, email, password_hash, role FROM users WHERE email = ? LIMIT 1');
-        $stmt->execute([$email]);
-        $user = $stmt->fetch();
-
-        if ($user && password_verify($password, $user['password_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['user'] = [
-                'id'    => (int)$user['id'],
-                'name'  => $user['name'],
-                'email' => $user['email'],
-                'role'  => $user['role'],
-            ];
-            set_flash('success', 'স্বাগতম, ' . $user['name'] . '! / Welcome back!');
-            redirect(route_url('dashboard'));
-        } else {
+        $lockRemaining = check_login_lockout($pdo, $email);
+        if ($lockRemaining > 0) {
+            $mins = (int)ceil($lockRemaining / 60);
             $error = current_lang() === 'en'
-                ? 'Invalid email or password.'
-                : 'ভুল ইমেইল অথবা পাসওয়ার্ড।';
+                ? "Too many failed attempts. Please wait {$mins} minute(s) and try again."
+                : "অনেকবার ভুল চেষ্টা হয়েছে। অনুগ্রহ করে {$mins} মিনিট পর আবার চেষ্টা করুন।";
+            log_activity($pdo, 'login_locked', "Blocked login attempt for {$email}");
+        } else {
+            $stmt = $pdo->prepare('SELECT id, name, email, password_hash, role FROM users WHERE email = ? LIMIT 1');
+            $stmt->execute([$email]);
+            $user = $stmt->fetch();
+
+            if ($user && password_verify($password, $user['password_hash'])) {
+                clear_login_attempts($pdo, $email);
+                session_regenerate_id(true);
+                $_SESSION['user'] = [
+                    'id'    => (int)$user['id'],
+                    'name'  => $user['name'],
+                    'email' => $user['email'],
+                    'role'  => $user['role'],
+                ];
+                log_activity($pdo, 'login_success', "Signed in as {$user['role']}");
+                set_flash('success', 'স্বাগতম, ' . $user['name'] . '! / Welcome back!');
+                redirect(route_url('dashboard'));
+            } else {
+                record_failed_login($pdo, $email);
+                log_activity($pdo, 'login_failed', "Failed login attempt for {$email}");
+                $error = current_lang() === 'en'
+                    ? 'Invalid email or password.'
+                    : 'ভুল ইমেইল অথবা পাসওয়ার্ড।';
+            }
         }
     }
 }

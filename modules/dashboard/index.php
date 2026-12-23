@@ -96,6 +96,47 @@ require APP_ROOT . '/includes/header.php';
   </div>
 </section>
 
+<!-- Today's Focus Smart Routine Widget -->
+<?php
+$isFriday = (date('N') === '5');
+$telescope = null;
+foreach ($universes as $ux) {
+    if ((int)$ux['id'] === 21) { $telescope = $ux; break; }
+}
+$teleNeed = $telescope ? max(0.0, (float)$telescope['total_budget'] - (float)$telescope['allocated_savings']) : 0.0;
+$teleMonths = $teleNeed > 0 ? (int)ceil($teleNeed / 5000) : 0;
+?>
+<section class="glass-card rounded-2xl p-4 sm:p-5 mb-6 border border-cyan-400/25 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+  <div class="space-y-1">
+    <div class="text-xs font-bold text-cyan-300 flex items-center gap-2">
+      <span>🎯 Today's Focus · <?= e(date('l, d M Y')) ?></span>
+      <?php if ($isFriday): ?>
+        <span class="glass-badge badge-amber">শুক্রবার বিশেষ দিন</span>
+      <?php endif; ?>
+    </div>
+    <p class="text-sm secondary-text leading-relaxed">
+      <?php if ($isFriday): ?>
+        🕉️ <strong>সকাল:</strong> বাড়িতে ফ্রি গীতা স্কুল (গীতা পাঠ, গান, খিচুড়ি/চকলেট/বিস্কুট) · তারপর ধর্মগ্রন্থ অধ্যয়ন ও কনটেন্ট আইডিয়া।
+      <?php else: ?>
+        🛠️ <strong>দুপুর–বিকেল:</strong> বাইকে অভিজাত / শামসুল হক অটো রাইস মিল (IT ও খাবার) → 📚 <strong>সন্ধ্যা–রাত:</strong> প্রাইভেট টিউশনি → 🌐 <strong>ফাঁকা সময়:</strong> সহজ ওয়েব ও সাইবার সিকিউরিটি।
+      <?php endif; ?>
+    </p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+    <?php if ($telescope && $teleNeed > 0): ?>
+      <a href="<?= e(route_url('universe_view', ['id' => 21])) ?>" class="glass-subtle rounded-xl px-3 py-2 border border-indigo-400/25">
+        🔭 টেলিস্কোপ ETA: <strong class="text-cyan-300"><?= $teleMonths ?> মাস</strong> (৳5k/মাস)
+      </a>
+    <?php endif; ?>
+    <a href="<?= e(route_url('clusters')) ?>" class="btn-glass px-3 py-2">🕳️ ক্লাস্টার ও ভয়েড</a>
+    <a href="<?= e(route_url('multiverse')) ?>" class="btn-glass px-3 py-2">🌳 ব্রাঞ্চ ম্যাপ</a>
+    <?php if (is_admin()): ?>
+      <a href="<?= e(route_url('gita_school')) ?>" class="btn-glass px-3 py-2">🕉️ গীতা স্কুল</a>
+      <a href="<?= e(route_url('finance')) ?>" class="btn-glass px-3 py-2">💳 ফাইন্যান্স</a>
+    <?php endif; ?>
+  </div>
+</section>
+
 <!-- Stats Overview Grid -->
 <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 sm:gap-4 mb-7">
   <div class="glass-card rounded-2xl p-4">
@@ -206,6 +247,10 @@ require APP_ROOT . '/includes/header.php';
         <option value="exploring" data-bn="অন্বেষণাধীন (Exploring)" data-en="Exploring">Exploring</option>
         <option value="paused" data-bn="স্থগিত (Paused)" data-en="Paused">Paused</option>
         <option value="completed" data-bn="সম্পন্ন (Completed)" data-en="Completed">Completed</option>
+        <option value="collapsed" data-bn="💥 কোল্যাপস (Collapsed)" data-en="💥 Collapsed">💥 Collapsed</option>
+        <option value="big_crunch" data-bn="🌀 বিগ ক্রাঞ্চ (Big Crunch)" data-en="🌀 Big Crunch">🌀 Big Crunch</option>
+        <option value="void" data-bn="🌑 ভয়েড (Void)" data-en="🌑 Void">🌑 Void</option>
+        <option value="abyss" data-bn="🕳️ অ্যাবাইস (Abyss)" data-en="🕳️ Abyss">🕳️ Abyss</option>
       </select>
     </div>
   </div>
@@ -242,10 +287,11 @@ require APP_ROOT . '/includes/header.php';
 <section id="universe-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
   <?php foreach ($universes as $u):
       $isSpark = ((int)$u['is_idea_spark'] === 1);
+      $isEnded = is_ended_universe($u);
       $searchHay = $u['title_bn'] . ' ' . $u['title_en'] . ' ' . $u['category'] . ' ' . ($u['universe_type'] ?? '') . ' ' . ($u['description'] ?? '') . ' ' . ($u['plan_b_alternative'] ?? '');
       $progress = (int)$u['progress_percent'];
   ?>
-    <article class="glass-card glass-card-interactive rounded-2xl p-5 flex flex-col justify-between <?= $isSpark ? 'spark-card' : '' ?>"
+    <article class="glass-card glass-card-interactive rounded-2xl p-5 flex flex-col justify-between <?= $isSpark ? 'spark-card' : '' ?> <?= $isEnded ? 'opacity-65 border border-dashed border-rose-400/35' : '' ?>"
              data-universe-card
              data-spark="<?= $isSpark ? '1' : '0' ?>"
              data-type="<?= e($u['universe_type'] ?? 'active_career') ?>"

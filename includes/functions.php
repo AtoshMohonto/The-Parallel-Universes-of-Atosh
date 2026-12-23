@@ -575,14 +575,67 @@ function format_period_range(?string $startDate, ?string $endDate): string
     return '';
 }
 
+function get_ended_statuses(): array
+{
+    return ['collapsed', 'big_crunch', 'void', 'abyss'];
+}
+
+function is_ended_universe(array|string $uOrStatus): bool
+{
+    $status = is_array($uOrStatus) ? (string)($uOrStatus['status'] ?? '') : $uOrStatus;
+    return in_array($status, get_ended_statuses(), true);
+}
+
+function get_all_universe_statuses(): array
+{
+    return ['exploring', 'active', 'paused', 'completed', 'collapsed', 'big_crunch', 'void', 'abyss'];
+}
+
+function fetch_clusters(PDO $pdo): array
+{
+    if (!has_db_table($pdo, 'universe_clusters')) {
+        return [];
+    }
+    try {
+        return $pdo->query('SELECT * FROM universe_clusters ORDER BY is_archive ASC, sort_order ASC, id ASC')->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+function cluster_title(array $c, ?string $lang = null): string
+{
+    $lang = $lang ?? current_lang();
+    return $lang === 'en'
+        ? trim((string)($c['name_en'] ?: $c['name_bn']))
+        : trim((string)($c['name_bn'] ?: $c['name_en']));
+}
+
+function cluster_color_border(string $color): string
+{
+    return match ($color) {
+        'emerald' => 'border-emerald-400/40',
+        'cyan'    => 'border-cyan-400/40',
+        'amber'   => 'border-amber-400/40',
+        'rose'    => 'border-rose-400/40',
+        'purple'  => 'border-purple-400/40',
+        'slate'   => 'border-slate-400/35',
+        default   => 'border-indigo-400/40',
+    };
+}
+
 function status_badge_meta(string $status): array
 {
     return match ($status) {
-        'active'      => ['class' => 'badge-emerald', 'bn' => 'সক্রিয়', 'en' => 'Active'],
-        'exploring'   => ['class' => 'badge-cyan',    'bn' => 'অন্বেষণাধীন', 'en' => 'Exploring'],
-        'paused'      => ['class' => 'badge-amber',   'bn' => 'স্থগিত', 'en' => 'Paused'],
-        'public'      => ['class' => 'badge-emerald', 'bn' => '🌐 পাবলিক', 'en' => '🌐 Public'],
-        'private'     => ['class' => 'badge-rose',    'bn' => '🔒 প্রাইভেট', 'en' => '🔒 Private'],
+        'active'      => ['class' => 'badge-emerald', 'bn' => 'সক্রিয়',          'en' => 'Active'],
+        'exploring'   => ['class' => 'badge-cyan',    'bn' => 'অন্বেষণাধীন',     'en' => 'Exploring'],
+        'paused'      => ['class' => 'badge-amber',   'bn' => 'স্থগিত',          'en' => 'Paused'],
+        'collapsed'   => ['class' => 'badge-rose',    'bn' => '💥 কোল্যাপস',     'en' => '💥 Collapsed'],
+        'big_crunch'  => ['class' => 'badge-purple',  'bn' => '🌀 বিগ ক্রাঞ্চ',  'en' => '🌀 Big Crunch'],
+        'void'        => ['class' => 'badge-slate',   'bn' => '🌑 ভয়েড',         'en' => '🌑 Void'],
+        'abyss'       => ['class' => 'badge-slate',   'bn' => '🕳️ অ্যাবাইস',      'en' => '🕳️ Abyss'],
+        'public'      => ['class' => 'badge-emerald', 'bn' => '🌐 পাবলিক',       'en' => '🌐 Public'],
+        'private'     => ['class' => 'badge-rose',    'bn' => '🔒 প্রাইভেট',      'en' => '🔒 Private'],
         'done', 'completed', 'purchased', 'resolved'
                       => ['class' => 'badge-emerald', 'bn' => match ($status) {
                           'purchased' => 'কেনা হয়েছে',

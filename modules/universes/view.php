@@ -171,6 +171,14 @@ $monthlySurplus = (float)$universe['livelihood_monthly_income'] - (float)$univer
 
 $pageTitle = universe_title($universe, $lang);
 $activeRoute = 'dashboard';
+$seoMeta = ($universe['visibility'] ?? 'public') === 'private'
+    ? ['robots' => 'noindex, nofollow']
+    : [
+        'title'       => $universe['title_en'] . ' (' . $universe['title_bn'] . ') — ' . APP_NAME_EN,
+        'description' => (string)($universe['description'] ?: $universe['title_en']),
+        'og_type'     => 'article',
+        'schema_type' => 'Article',
+    ];
 require APP_ROOT . '/includes/header.php';
 ?>
 
@@ -202,8 +210,29 @@ require APP_ROOT . '/includes/header.php';
   </div>
 </div>
 
+<!-- Cosmic End State Banner (Collapse / Big Crunch / Void / Abyss) -->
+<?php if (is_ended_universe($universe)): ?>
+  <section class="glass-card rounded-2xl p-4 sm:p-5 mb-5 border border-dashed border-rose-400/50 bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
+    <div class="space-y-1">
+      <div class="font-bold text-sm text-rose-300 flex items-center gap-2">
+        <?= render_badge((string)$universe['status']) ?>
+        <span>এই ইউনিভার্সটি আর চালু নেই (আর্কাইভকৃত)।</span>
+      </div>
+      <?php if (!empty($universe['end_reason'])): ?>
+        <p class="text-xs secondary-text">↳ কারণ: <?= e($universe['end_reason']) ?></p>
+      <?php endif; ?>
+      <?php if (!empty($universe['ended_at'])): ?>
+        <div class="text-[11px] muted-text font-mono">সমাপ্তির সময়: <?= e(date('d M Y, h:i A', strtotime($universe['ended_at']))) ?></div>
+      <?php endif; ?>
+    </div>
+    <?php if ($isAdmin): ?>
+      <a href="<?= e(route_url('clusters')) ?>" class="btn-primary px-4 py-2 text-xs">🌱 Revive / Cluster Manager</a>
+    <?php endif; ?>
+  </section>
+<?php endif; ?>
+
 <!-- Hero Universe Header -->
-<section class="glass-card rounded-3xl p-6 sm:p-8 mb-6 <?= (int)$universe['is_idea_spark'] === 1 ? 'spark-card' : '' ?>">
+<section class="glass-card rounded-3xl p-6 sm:p-8 mb-6 <?= (int)$universe['is_idea_spark'] === 1 ? 'spark-card' : '' ?> <?= is_ended_universe($universe) ? 'opacity-80' : '' ?>">
   <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
     <div class="flex items-start gap-4">
       <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl glass-subtle flex items-center justify-center text-4xl sm:text-5xl shrink-0">
@@ -299,6 +328,13 @@ require APP_ROOT . '/includes/header.php';
     <a href="<?= e(route_url('journal', ['universe_id' => $id])) ?>" class="nav-pill border border-indigo-400/30">📝 <span data-bn="ব্লগ ও হিস্ট্রি" data-en="Blog &amp; History">Blog &amp; History</span></a>
     <a href="<?= e(route_url('media', ['universe_id' => $id])) ?>" class="nav-pill border border-rose-400/30">🎞️ <span data-bn="প্লেলিস্ট / অ্যালবাম" data-en="Playlist / Album">Playlist / Album</span></a>
     <a href="<?= e(route_url('plans', ['universe_id' => $id])) ?>" class="nav-pill border border-emerald-400/30">🗓️ <span data-bn="প্ল্যানসমূহ" data-en="Plans">Plans</span></a>
+    <a href="<?= e(route_url('multiverse')) ?>" class="nav-pill border border-cyan-400/30">🌳 <span data-bn="ব্রাঞ্চ ম্যাপ" data-en="Branch Map">Branch Map</span></a>
+    <?php if ($isAdmin && $id === 5): ?>
+      <a href="<?= e(route_url('gita_school')) ?>" class="btn-primary px-3 py-1.5 text-xs">🕉️ গীতা স্কুল ম্যানেজমেন্ট →</a>
+    <?php endif; ?>
+    <?php if ($isAdmin && $id === 25): ?>
+      <a href="<?= e(route_url('finance')) ?>" class="btn-primary px-3 py-1.5 text-xs">💳 পার্সোনাল ফাইন্যান্স হাব →</a>
+    <?php endif; ?>
     <?php if ($isAdmin): ?>
       <a href="<?= e(route_url('journal', ['universe_id' => $id, 'quick_decision' => 1])) ?>#post-form" class="nav-pill border border-amber-400/40 text-amber-300">⚡ <span data-bn="সিদ্ধান্ত লগ" data-en="Log Decision">Log Decision</span></a>
     <?php endif; ?>

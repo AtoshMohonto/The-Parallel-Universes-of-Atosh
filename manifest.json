@@ -1,0 +1,18 @@
+{
+  "name": "The Parallel Universes of Atosh",
+  "short_name": "Atosh Universe",
+  "description": "Modular life blueprint tracking cybersecurity, Friday morning Gita School, teaching, IT career, Sohoj Web, farming chapters, telescope mission & YouTube journeys.",
+  "start_url": "./index.php?route=dashboard",
+  "display": "standalone",
+  "background_color": "#040712",
+  "theme_color": "#6366f1",
+  "lang": "bn",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

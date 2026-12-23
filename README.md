@@ -9,25 +9,17 @@ No frameworks (no Laravel), no Node.js build steps — built with **HTML5, Tailw
 ## ✨ Key Features
 
 - **Cosmic Glassmorphism UI** with animated starfield, **Day / Night mode toggle**, and **Bilingual Bengali / English toggle** (`utf8mb4_unicode_ci` full Unicode/Bengali support).
-- **24 Pre-loaded Parallel Universes (22 Core / Chapters / Goals / Media + 2 Idea Sparks)**:
-  - Original 13 Core Universes + 2 Idea Sparks (including **Teacher & Private Tutor `#9`** and **Spirituality & Friday Gita School `#5`** — 4-year Friday morning free Gita school, *Learn English with Ashtavakra Gita* book & 2024 20-student batch, whiteboard/projector purchased, ৳300 admission / sound system / Saraswati Puja plan)
-  - **`#16` Cybersecurity Expert** (`active_career`, `public`)
-  - **`#17` Mushroom Farming** (`seasonal`, `public`)
-  - **`#18` Off-Season Potato Farming** (`seasonal`, `public`)
-  - **`#19` Computer Shop — 6-Month Chapter** (`past_chapter`, default `private`, `completed`)
-  - **`#20` Nagad Job — 6-Month Chapter** (`past_chapter`, default `private`, `completed`)
-  - **`#21` Telescope Acquisition Mission** (`goal_project`, `public` — model research, eyepieces/tripod budget, light pollution obstacles)
-  - **`#22` YouTube Channels & Social Media Hub** (`media_channel`, `public`)
-  - **`#23` Junior IT Executive — Abhijat Food & Beverage / Shamsul Haque Auto Rice Mill, Nilphamari** (`active_career`, `public`)
-  - **`#24` Sohoj Web — Web App Startup with Kaushik Dada** (`active_career`, `public`)
-- **Admin Control Panel (`?route=admin`)** — manage all universes, inline **Public/Private visibility** toggles, status updates, users/roles (bcrypt + self-demote/delete protection), global site settings, and one-click safe v2.3 database upgrade.
-- **Public / Private Visibility Enforcement** — Guest/Viewer users never see `private` universes, posts, media, or plans anywhere in the app.
-- **Blog, History & Timestamped Decision Log (`?route=journal`)** — write blog posts, history chapters, lifestyle logs, and **Quick Decisions** with exact date/time (`event_time`) & reasoning (`decision_reason`), YouTube video production status (`none → idea → scripting → filming → editing → published`), and Copy/Facebook/WhatsApp share links.
-- **Hybrid Media Playlist / Album Hub (`?route=media`)** — every universe works like a YouTube playlist / photo album combining **hardened local uploads** (`uploads/.htaccess` blocking PHP/scripts/HTML/SVG + MIME/size validation) and **YouTube / Google Drive embeds** with interactive Prev/Next player and queue reordering.
-- **Yearly / Monthly / Weekly Planner (`?route=plans`)** — organize future goals linked to any universe with scope progress bars and live AJAX status toggles.
-- **4 Dashboard View Modes** — **Grid**, **List**, **Album / Playlist**, and **Timeline** switcher (persisted in `localStorage`).
-- **Quick-Add Dream / Idea Spark Incubator** (accessible anywhere via navbar button or keyboard shortcut `N`).
-- **Step-by-Step Action Roadmap**, **Equipment / Bucket List**, **Fund & Savings Allocation**, **Obstacles Tracker**, **App Feature Specs**, **Facebook Group Inspiration Hub**, and **Printable A4 Master Blueprint / Invoice PDF**.
+- **25 Pre-loaded Parallel Universes** (including **`#5` Spirituality & Friday Morning Gita School**, **`#16` Cybersecurity Expert**, **`#17` Mushroom Farming**, **`#18` Off-Season Potato Farming**, **`#19` Computer Shop 6m [Private]**, **`#20` Nagad Job 6m [Private]**, **`#21` Telescope Mission**, **`#22` YouTube & Social Hub**, **`#23` Junior IT Executive — Abhijat & Shamsul Haque Auto Rice Mill**, **`#24` Sohoj Web Startup**, **`#25` Personal Finance Hub [Private]**).
+- **Universe Clusters & Cosmic End States (`?route=clusters`)**:
+  - Group & switch running, dreaming, seasonal, media, and past universes inside **editable named Clusters** (rename, icon, color theme, sort order).
+  - Send abandoned or ended jobs/projects to **💥 Collapse**, **🌀 Big Crunch**, **🌑 The Void**, or **🕳️ The Abyss** (with reason, timestamp, auto-logged Journal decision post, and one-click **🌱 Revive**).
+- **Visual Multiverse Branch Map (`?route=multiverse`)** — tree visualization showing how decisions fork new Parallel Universes (`parent_universe_id`, `fork_reason`, `fork_date`) + **Quick Universe Switcher** in navbar.
+- **Dedicated Gita School Management Portal (`?route=gita_school` — Private Admin-Only)** — students roster, ৳300 admission fee & Birth Cert/Parent NID **checkmark-only** tracker (privacy-safe), Friday morning attendance roll-call, lessons/syllabus log, and fund/expense ledger.
+- **Dedicated Personal Finance & Demand Hub (`?route=finance` — Private Admin-Only)** — salary, tuition, Sohoj Web earnings, per-universe Income/Expense ledger + bar chart, and editable **Monthly Demand Level & Amount (৳)**.
+- **Upgraded Admin Control Panel (`?route=admin`)** — per-universe **All-in-One Editor** (content counts, budgets, demand, clusters, fate states), **One-Click Full JSON Backup**, **Bulk Demo/Dummy Data Cleanup** (`DELETE` confirmation), **Security Audit Log**, and default password warnings.
+- **Blog, History & Timestamped Decision Log (`?route=journal`)**, **Hybrid Media Playlist / Album Hub (`?route=media` — hardened `uploads/.htaccess` + YouTube/Drive embeds)**, **Yearly / Monthly / Weekly Planner (`?route=plans`)**, **4 Dashboard View Modes**, and **Today's Focus Smart Routine Widget** (with Telescope Goal ETA).
+- **Hardened Security & Hostinger Readiness** — gitignored `config/config.local.php`, brute-force **login rate limiting** (`5 attempts / 10 min`), `activity_logs` audit trail, protected `config/`, `includes/`, `sql/` directories via `.htaccess`, `HSTS`, `Permissions-Policy`, CSRF/XSS protection, and bcrypt hashing.
+- **SEO, AI-SEO (GEO) & PWA** — dynamic Open Graph / Twitter Cards / Canonical / **JSON-LD (`Person`, `WebSite`, `Article`)**, `robots.txt`, dynamic `sitemap.php` (`/sitemap.xml`), `llms.txt` (public-only AI context), plus installable PWA (`manifest.json`, `sw.js`, `assets/icon.svg`).
 
 ---
 
@@ -39,8 +31,8 @@ No frameworks (no Laravel), no Node.js build steps — built with **HTML5, Tailw
    ```
    http://localhost/The-Parallel-Universes-of-Atosh/install.php
    ```
-4. - **Fresh Install:** Check *Auto-create database* and click **Fresh Install Schema & Seed (24)**.
-   - **Existing Database (Keep Data):** Click **⚡ Safe Upgrade to v2.3 (Keep Data)** (or log in as Admin → **Admin Panel → Run v2 Upgrade Now**).
+4. - **Fresh Install:** Check *Auto-create database* and click **Fresh Install Schema & Seed (25)**.
+   - **Existing Database (Keep Data):** Click **⚡ Safe Upgrade to v3.0 (Keep Data)** (runs all upgrades idempotently through **v3.1.0**, preserving existing data).
 5. Open the app:
    ```
    http://localhost/The-Parallel-Universes-of-Atosh/
@@ -58,14 +50,9 @@ No frameworks (no Laravel), no Node.js build steps — built with **HTML5, Tailw
 
 1. Create a MySQL database & user in **Hostinger hPanel → Databases**.
 2. Upload all project files to `public_html/` (or a subfolder like `public_html/parallel-universe/`).
-   *Note: All links and assets are auto-detected dynamically via `APP_BASE_URL`.*
-3. Open `config/db.php` and set:
-   ```php
-   define('APP_ENV', 'production');
-   ```
-   and fill in your Hostinger `DB_NAME`, `DB_USER`, `DB_PASS`, and update `DEFAULT_ADMIN_PASS`.
+3. Copy `config/config.local.example.php` → **`config/config.local.php`** (gitignored!) and fill in `APP_ENV = 'production'`, `DB_NAME`, `DB_USER`, `DB_PASS`, `SITE_CANONICAL_URL`, and a strong `DEFAULT_ADMIN_PASS`.
 4. - **Fresh Install:** Import `sql/schema.sql` via **phpMyAdmin**, **OR** visit `https://yourdomain.com/install.php` (uncheck *Auto-create database*).
-   - **Upgrading existing DB:** Run `sql/migrate_v2.sql` → `sql/migrate_v2_1.sql` → `sql/migrate_v2_2_gita_school.sql` → `sql/migrate_v2_3_current_work.sql` in order, **OR** click **Safe Upgrade to v2.3 (Keep Data)** inside `install.php` / Admin Panel.
+   - **Upgrading existing DB:** Click **Safe Upgrade** inside `install.php` / Admin Panel, **OR** run `sql/migrate_v2.sql` → `migrate_v2_1.sql` → `migrate_v2_2_gita_school.sql` → `migrate_v2_3_current_work.sql` → `migrate_v3.sql` → `migrate_v3_1_clusters_void.sql` in order.
 5. Ensure `uploads/images/` and `uploads/videos/` are writable (`755`) and keep `uploads/.htaccess` intact.
 6. **⚠️ IMPORTANT:** Delete `install.php` immediately after installation completes!
 
@@ -75,43 +62,36 @@ No frameworks (no Laravel), no Node.js build steps — built with **HTML5, Tailw
 
 ```text
 /
-├── config/db.php
+├── config/
+│   ├── db.php
+│   └── config.local.example.php
 ├── includes/
-│   ├── header.php
-│   ├── footer.php
+│   ├── header.php / footer.php
 │   ├── functions.php
-│   ├── migrations.php     (idempotent v2.3 DB upgrader)
+│   ├── security.php       (login rate limiting & audit logger)
+│   ├── seo_helper.php     (meta, OG & JSON-LD structured data)
+│   ├── migrations.php     (idempotent v2.0 → v3.1.0 upgrader)
 │   └── media_helper.php   (hardened uploads & YouTube/Drive embeds)
 ├── modules/
-│   ├── admin/             (Admin Control Panel: universes, users, settings, DB)
-│   ├── auth/              (login, logout, register)
-│   ├── dashboard/         (4 view modes, KPIs, search, filters)
-│   ├── universes/         (view, create, edit, delete + privacy/lifestyle)
-│   ├── journal/           (blog, history, timestamped decisions, video status)
-│   ├── media/             (hybrid YouTube-style playlist & photo album)
+│   ├── admin/             (index, universe_editor, cleanup_backup)
+│   ├── clusters/          (Clusters & Collapse/Big Crunch/Void/Abyss)
+│   ├── multiverse/        (visual decision branch tree & forking)
+│   ├── gita_school/       (private students, attendance, lessons, funds)
+│   ├── finance/           (private income/expense & demand matrix)
+│   ├── journal/           (blog, history, timestamped decisions)
+│   ├── media/             (hybrid YouTube-style playlist & album)
 │   ├── plans/             (yearly / monthly / weekly planner)
-│   ├── roadmap/           (step-by-step action plan)
-│   ├── obstacles/         (blockers & mitigation)
-│   ├── features/          (MVP / Core / Future specs)
-│   ├── equipment/         (bucket list & gear CRUD)
-│   ├── savings/           (fund allocation tracker)
-│   ├── inspiration/       (Facebook group bookmark hub)
-│   └── invoice/           (A4 printable blueprint / PDF)
+│   ├── auth/              (login with lockout, logout, register)
+│   ├── dashboard/         (Today's Focus, 4 view modes, KPIs)
+│   ├── universes/         (view, create, edit, delete)
+│   ├── roadmap/ obstacles/ features/ equipment/ savings/ inspiration/ invoice/
 ├── api/ajax_handlers.php
-├── uploads/               (hardened with .htaccess PHP/script/SVG block)
-│   ├── images/
-│   └── videos/
-├── assets/
-│   ├── css/style.css
-│   └── js/app.js
-├── sql/
-│   ├── schema.sql
-│   ├── migrate_v2.sql
-│   ├── migrate_v2_1.sql
-│   ├── migrate_v2_2_gita_school.sql
-│   └── migrate_v2_3_current_work.sql
-├── .htaccess
-├── index.php
-├── install.php
+├── uploads/               (hardened .htaccess blocking PHP/scripts/SVG)
+├── assets/                (css/style.css, js/app.js, icon.svg)
+├── sql/                   (schema.sql + migrate_v2 → migrate_v3_1)
+├── manifest.json / sw.js  (PWA support)
+├── robots.txt / sitemap.php / llms.txt (SEO & AI-SEO)
+├── .htaccess / .gitignore
+├── index.php / install.php
 └── README.md
 ```

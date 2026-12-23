@@ -414,6 +414,16 @@
     showToast(data.message || 'Status updated', 'success');
   };
 
+  window.moveUniverseCluster = async function (selectEl, universeId) {
+    const clusterId = parseInt(selectEl.value || '0', 10);
+    selectEl.disabled = true;
+    const data = await window.apiPost({ action: 'move_universe_cluster', universe_id: universeId, cluster_id: clusterId });
+    selectEl.disabled = false;
+    if (data.ok) {
+      showToast(data.message || 'Cluster updated', 'success');
+    }
+  };
+
   window.cyclePlanStatus = async function (btn, id) {
     btn.disabled = true;
     const data = await window.apiPost({ action: 'toggle_plan_status', id });

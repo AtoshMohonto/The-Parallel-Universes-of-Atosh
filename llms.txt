@@ -1,0 +1,25 @@
+# The Parallel Universes of Atosh (দ্য প্যারালাল ইউনিভার্স অফ অতশ)
+
+> A personal life-blueprint and modular PHP web platform created by **Atosh Mohonto** (Nilphamari, Bangladesh) documenting his parallel careers, seasonal experiments, lifelong community teaching, technology projects, goals, decisions, and content creation journeys.
+
+## Privacy Note
+This file summarizes **only public information**. Private financial ledgers, personal student admission records, and internal/past-chapter private notes are strictly restricted to authenticated Admin access.
+
+## Key Public Universes & Highlights
+- **Spirituality & Friday Morning Gita School (`#5`)**: Running a free weekly Gita School every Friday morning at home for 4+ years — teaching Gita recitation (for school/college/social events), devotional songs, scriptures, and serving khichuri, chocolates, and biscuits. Authored *"Learn English with Ashtavakra Gita"* (2024 batch: 20 students).
+- **Cybersecurity Expert (`#16`)**: Ethical hacking, web application security, penetration testing labs, and Bengali cybersecurity awareness.
+- **Junior IT Executive (`#23`)**: Part-time IT support, internal web apps, and Windows/PC/printer troubleshooting at Abhijat Food & Beverage Industries and Shamsul Haque Auto Rice Mill in Nilphamari, Bangladesh.
+- **Sohoj Web (`#24`)**: Part-time web application startup and freelance service co-built with Kaushik Dada.
+- **Teacher & Private Tutor (`#9`)**: English grammar, mathematics, and ICT mentoring.
+- **Mushroom Farming (`#17`) & Off-Season Potato Farming (`#18`)**: Seasonal agricultural experiments and practical field documentation.
+- **Telescope Acquisition Mission (`#21`)**: Step-by-step plan, equipment list, budget, and obstacles for buying a telescope and starting astrophotography.
+- **YouTube Channels & Social Media Hub (`#22`)**: Turning real-life universe journeys into educational and storytelling videos.
+- **Coding & Tech (`#6`), App Builder Studio (`#13`), Music & Arts (`#3`), Bike Rider & Motovlogger (`#8`), Travel (`#7`)**.
+
+## Public Sections
+- Dashboard & 4 View Modes: `/index.php?route=dashboard`
+- Visual Parallel Universe Branch Map: `/index.php?route=multiverse`
+- Public Blog, History & Decision Journal: `/index.php?route=journal`
+- Public Media Playlist & Albums: `/index.php?route=media`
+- Public Yearly/Monthly/Weekly Plans: `/index.php?route=plans`
+- XML Sitemap: `/sitemap.php`

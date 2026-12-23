@@ -111,5 +111,10 @@
 
   <!-- App JavaScript -->
   <script src="<?= e(base_url('assets/js/app.js?v=' . APP_VERSION)) ?>"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('<?= e(base_url('sw.js')) ?>').catch(function(){});
+    }
+  </script>
 </body>
 </html>
